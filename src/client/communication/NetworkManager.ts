@@ -94,10 +94,12 @@ export class NetworkManager {
             return true;
         }
 
+        let guiStateNeedsSaving = false;
         if (this.main.gui_state_dirty) {
 
             this.main.gui_state_dirty = false;
-            this.sendUpdateGuiState(sendBeacon);
+            guiStateNeedsSaving = true;
+            if (!sendBeacon) this.sendUpdateGuiState(false);
             this.forcedUpdatesInARow = 0;
         }
 
@@ -137,51 +139,52 @@ export class NetworkManager {
         }
 
         let that = this;
-        if (wdList.length > 0 || fdList.length > 0 || sendIfNothingIsDirty || this.errorHappened) {
+        if (sendBeacon) {
+            // If user closes browser-tab or even browser then only sendBeacon works to send data.
+            // The beacon can't carry headers, so the csrf-token goes into the url. The server saves the data
+            // and then ends this session, so that a reload doesn't count as a second login during a pruefung.
+            request.logout = true;
+            if (guiStateNeedsSaving) request.gui_state = SecureJSON.stringify(this.main.guiState);
+            navigator.sendBeacon("servlet/sendUpdates?csrfToken=" + encodeURIComponent(csrfToken), JSON.stringify(request));
+        } else if (wdList.length > 0 || fdList.length > 0 || sendIfNothingIsDirty || this.errorHappened) {
 
-            if (sendBeacon) {
-                // If user closes browser-tab or even browser then only sendBeacon works to send data.
-                navigator.sendBeacon("sendUpdates", JSON.stringify(request));
-            } else {
+            try {
+                let response = await ajaxAsync('servlet/sendUpdates', request) as SendUpdatesResponse;
+                that.errorHappened = !response.success;
+                if (!that.errorHappened) {
 
-                try {
-                    let response = await ajaxAsync('servlet/sendUpdates', request) as SendUpdatesResponse;
-                    that.errorHappened = !response.success;
-                    if (!that.errorHappened) {
+                    workspacesToUpate.forEach(ws => ws.saved = true);
+                    filesToUpdate.forEach(f => f.setSaved(true));
 
-                        workspacesToUpate.forEach(ws => ws.saved = true);
-                        filesToUpdate.forEach(f => f.setSaved(true));
-
-                        if (response.workspaces != null) {
-                            that.updateWorkspaces(request, response, alertIfNewWorkspacesFound);
-                        }
-
-
-                        /**
-                         * 13.06.2026: filesToForceUpdate was used to to update student's file if
-                         * a teacher was editing them concurrently.
-                         */
-                        // if (response.filesToForceUpdate != null) {
-                        //     that.updateFiles(response.filesToForceUpdate);
-                        // }
-
-                        // if(response.activePruefung != null){
-                        //     that.main.pruefungManagerForStudents.startPruefung(response.activePruefung);
-                        // }
-
-                        return true;
-
-                    } else {
-                        let message: string = "Fehler beim Senden der Daten: ";
-                        if (response["message"]) message += response["message"];
-                        console.log(message);
-                        return false;
+                    if (response.workspaces != null) {
+                        that.updateWorkspaces(request, response, alertIfNewWorkspacesFound);
                     }
-                } catch (message) {
-                    that.errorHappened = true;
-                    console.log("Fehler beim Ajax-call: " + message)
-                    return;
+
+
+                    /**
+                     * 13.06.2026: filesToForceUpdate was used to to update student's file if
+                     * a teacher was editing them concurrently.
+                     */
+                    // if (response.filesToForceUpdate != null) {
+                    //     that.updateFiles(response.filesToForceUpdate);
+                    // }
+
+                    // if(response.activePruefung != null){
+                    //     that.main.pruefungManagerForStudents.startPruefung(response.activePruefung);
+                    // }
+
+                    return true;
+
+                } else {
+                    let message: string = "Fehler beim Senden der Daten: ";
+                    if (response["message"]) message += response["message"];
+                    console.log(message);
+                    return false;
                 }
+            } catch (message) {
+                that.errorHappened = true;
+                console.log("Fehler beim Ajax-call: " + message)
+                return;
             }
         }
 
