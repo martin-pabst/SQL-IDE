@@ -5,9 +5,11 @@ import { MainBase } from "../MainBase.js";
 import jQuery from "jquery";
 import { Tab, TabManager } from "../../../tools/TabManager.js";
 import '/assets/css/writehistorytab.css'
+import { GuiMessages } from "./language/GuiMessages.js";
 
 type HistoryPanelEntry = {
     statement: string;
+    index: number;      // 1-based position of the statement in the database's statement list
     $div: JQuery<HTMLDivElement>;
     $rollbackButton: JQuery<HTMLDivElement>;
 }
@@ -26,14 +28,13 @@ export class HistoryViewer {
 
     clear() {
         this.tab.bodyDiv.innerHTML = "";
-        this.main.getActionManager().setActive("rollback", false);
         this.panelEntries = [];
+        this.updateRollbackButtons();
     }
 
     clearAndShowStatements(statements: string[]) {
         this.clear();
         this.appendStatements(statements);
-        this.main.getActionManager().setActive("rollback", statements.length > 0);
     }
 
     appendStatements(statements: string[]) {
@@ -43,19 +44,38 @@ export class HistoryViewer {
             this.panelEntries.unshift(panelEntry);
         })
 
-        if (statements.length > 0) {
-            this.main.getActionManager().setActive("rollback", true);
-        }
-
-        this.makeLastButtonActive();
+        this.updateRollbackButtons();
     }
 
-    makeLastButtonActive() {
-        this.panelEntries.forEach(pe => pe.$rollbackButton.removeClass('jo_active'));
+    /**
+     * The server refuses to roll back the first rollback_protected_statements statements of a database
+     * (e.g. the statements that build the database of a Prüfung). The embedded version has no such protection.
+     */
+    getRollbackProtectedStatementCount(): number {
+        if (this.main.isEmbedded()) return 0;
+        return this.main.getCurrentWorkspace()?.database?.rollback_protected_statements ?? 0;
+    }
 
-        if (this.panelEntries.length > 0) {
-            this.panelEntries[0].$rollbackButton.addClass('jo_active');
-        }
+    canRollback(): boolean {
+        return this.panelEntries.length > this.getRollbackProtectedStatementCount();
+    }
+
+    /**
+     * Only the newest statement can be rolled back, and only if it is not protected.
+     * Updates the rollback buttons in this tab and the rollback button next to the start button accordingly.
+     */
+    updateRollbackButtons() {
+        let protectedCount = this.getRollbackProtectedStatementCount();
+        let canRollback = this.canRollback();
+
+        this.panelEntries.forEach((pe, i) => {
+            let isProtected = pe.index <= protectedCount;
+            pe.$rollbackButton.toggleClass('jo_rollbackProtected', isProtected);
+            pe.$rollbackButton.attr('title', isProtected ? GuiMessages.RollbackProtected() : "Rollback");
+            pe.$rollbackButton.toggleClass('jo_active', i == 0 && canRollback);
+        });
+
+        this.main.getActionManager().setActive("rollback", canRollback);
     }
 
     makePanelEntry(statement: string, index: number): HistoryPanelEntry {
@@ -79,34 +99,43 @@ export class HistoryViewer {
 
         $rollbackbutton.on(mousePointer + 'up', (ev) => {
             ev.preventDefault();
-            openContextMenu([{
-                caption: "Abbrechen",
-                callback: () => {
-                }
-            }, {
-                caption: "Ich bin mir sicher: rollback!",
-                color: "#ff6060",
-                callback: () => {
-                    this.rollback();
-                }
-            }], ev.pageX + 2, ev.pageY + 2);
             ev.stopPropagation();
+            if ($rollbackbutton.hasClass('jo_rollbackProtected')) return;
+            this.confirmAndRollback(ev.pageX + 2, ev.pageY + 2);
         })
 
         $div.append($index, $text, $copybutton, $rollbackbutton);
         return {
             $div: $div,
             statement: statement,
+            index: index,
             $rollbackButton: $rollbackbutton
         }
     }
 
+    /**
+     * Shows a confirmation menu at page coordinates (x, y) and rolls back the last writing
+     * statement if the user confirms.
+     */
+    confirmAndRollback(x: number, y: number) {
+        openContextMenu([{
+            caption: "Abbrechen",
+            callback: () => {
+            }
+        }, {
+            caption: "Ich bin mir sicher: rollback!",
+            color: "#ff6060",
+            callback: () => {
+                this.rollback();
+            }
+        }], x, y);
+    }
+
     rollback() {
-        if (this.panelEntries.length == 0) return;
+        if (!this.canRollback()) return;
 
         if (this.main.isEmbedded()) {
             this.rollbackEmbedded();
-            this.main.getActionManager().setActive("rollback", this.panelEntries.length > 0);
         } else {
             let main: Main = <Main>this.main;
             main.networkManager.rollback((error: string, rollbackLocalNeeded: boolean) => {
@@ -133,8 +162,7 @@ export class HistoryViewer {
             this.main.getDatabaseExplorer().refreshAfterRetrievingDBStructure();
             let lastPanelEntry = this.panelEntries.shift();
             lastPanelEntry.$div.remove();
-            this.makeLastButtonActive();
-            this.main.getActionManager().setActive("rollback", this.panelEntries.length > 0);
+            this.updateRollbackButtons();
         })
     }
 
@@ -148,7 +176,7 @@ export class HistoryViewer {
                 this.main.getDatabaseExplorer().refreshAfterRetrievingDBStructure();
                 let lastPanelEntry = this.panelEntries.shift();
                 lastPanelEntry.$div.remove();
-                this.makeLastButtonActive();
+                this.updateRollbackButtons();
             })
     }
 

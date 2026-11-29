@@ -55,8 +55,11 @@ export class ProgramControlButtons {
         am.registerAction("rollback", ['Strg + LeftArrow'],
             () => {
                 if (am.isActive("rollback")) {
-
-                    this.main.getHistoryViewer().rollback();
+                    // ask for confirmation first (as the rollback button in tab Write History does);
+                    // the menu opens below the button, so releasing the mouse button doesn't hit a menu item
+                    let offset = this.$buttonRollback.offset();
+                    this.main.getHistoryViewer().confirmAndRollback(offset.left,
+                        offset.top + this.$buttonRollback.outerHeight() + 2);
                 }
 
             }, "Letztes schreibendes SQL-Statement rückgängig machen", this.$buttonRollback

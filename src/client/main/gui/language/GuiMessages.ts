@@ -7,4 +7,10 @@ export class GuiMessages {
         "fr": "Retour à la ligne automatique activé/désactivé",
     })
 
+    static RollbackProtected = () => lm({
+        "de": "Diese Anweisung ist geschützt und kann nicht rückgängig gemacht werden.",
+        "en": "This statement is protected and can't be rolled back.",
+        "fr": "Cette instruction est protégée et ne peut pas être annulée.",
+    })
+
 }

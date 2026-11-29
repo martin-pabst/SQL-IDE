@@ -42,3 +42,11 @@
 .jo_panelEntryRollbackButton:not(.jo_active) {
     filter: grayscale() brightness(80%);
 }
+
+/* statements the server doesn't allow to be rolled back (e.g. the statements that build a Prüfung's database) */
+.jo_panelEntryRollbackButton.jo_rollbackProtected,
+.jo_panelEntryRollbackButton.jo_rollbackProtected:hover {
+    filter: grayscale();
+    opacity: 0.35;
+    cursor: not-allowed;
+}

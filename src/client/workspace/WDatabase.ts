@@ -14,6 +14,7 @@ export class WDatabase {
     version: number;
     description: string;
     owner_id: number;
+    rollback_protected_statements: number;
 
     static fromDatabaseData(data: DatabaseData, version: number): WDatabase {
 
@@ -28,6 +29,7 @@ export class WDatabase {
         db.templateDump = null;
         db.based_on_template_id = data.based_on_template_id;
         db.owner_id = data.owner_id;
+        db.rollback_protected_statements = data.rollback_protected_statements;
         return db;
     }
 

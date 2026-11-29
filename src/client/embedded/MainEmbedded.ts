@@ -159,7 +159,7 @@ export class MainEmbedded implements MainBase {
     writeQueryManager: WriteQueryManager;
 
     initialTemplateDump: Uint8Array;
-    initialStatements: string[];
+    initialStatements: string[] = [];   // stays empty if there's no databaseURL
 
     lastActiveFile?: GUIFile;
 

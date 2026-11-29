@@ -617,6 +617,7 @@ export type DatabaseData = {
     published_to: number,
     description: string,
     id_old_version_of_id: number
+    rollback_protected_statements: number
 }
 
 export type GetDatabaseRequest = {
