@@ -39,8 +39,11 @@
     margin-right: 5px;
 }
 
-.jo_panelEntryRollbackButton:not(.jo_active) {
+/* only the newest statement can be rolled back, the other buttons are inactive */
+.jo_panelEntryRollbackButton:not(.jo_active),
+.jo_panelEntryRollbackButton:not(.jo_active):hover {
     filter: grayscale() brightness(80%);
+    cursor: default;
 }
 
 /* statements the server doesn't allow to be rolled back (e.g. the statements that build a Prüfung's database) */

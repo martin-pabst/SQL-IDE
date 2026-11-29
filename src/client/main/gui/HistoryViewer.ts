@@ -100,7 +100,8 @@ export class HistoryViewer {
         $rollbackbutton.on(mousePointer + 'up', (ev) => {
             ev.preventDefault();
             ev.stopPropagation();
-            if ($rollbackbutton.hasClass('jo_rollbackProtected')) return;
+            // rollback always removes the newest statement, so only its button may trigger it (and only if it's not protected)
+            if (!$rollbackbutton.hasClass('jo_active')) return;
             this.confirmAndRollback(ev.pageX + 2, ev.pageY + 2);
         })
 
@@ -152,31 +153,45 @@ export class HistoryViewer {
         let database = this.main.getCurrentWorkspace().database;
         if (new_version == null) new_version = database.version - 1;
 
+        // The server broadcasts a rollback to all clients of the database, including the one that triggered it,
+        // so this method may be called a second time for a rollback that has already been done.
+        if (database.version <= new_version) return;
+
         while (database.version > new_version) {
             database.statements.pop();
             database.version--;
         }
+
+        // remove the history entries right away (not after reinitializing the worker), so that statements
+        // which arrive in the meantime are appended with the right index
+        this.removeEntriesBeyond(database.statements.length);
+
         this.main.getDatabaseTool().initializeWorker(database.templateDump, database.statements, () => {
 
         }, () => {
             this.main.getDatabaseExplorer().refreshAfterRetrievingDBStructure();
-            let lastPanelEntry = this.panelEntries.shift();
-            lastPanelEntry.$div.remove();
-            this.updateRollbackButtons();
         })
+    }
+
+    /**
+     * Removes the entries of all statements after the first statementCount statements.
+     */
+    private removeEntriesBeyond(statementCount: number) {
+        while (this.panelEntries.length > 0 && this.panelEntries[0].index > statementCount) {
+            this.panelEntries.shift().$div.remove();
+        }
+        this.updateRollbackButtons();
     }
 
     rollbackEmbedded() {
         let main: MainEmbedded = <MainEmbedded>this.main;
         main.writeQueryManager.rollback();
+        this.removeEntriesBeyond(main.writeQueryManager.writtenStatements.length);
 
         this.main.getDatabaseTool().initializeWorker(main.initialTemplateDump,
             main.initialStatements.concat(main.writeQueryManager.writtenStatements), () => { },
             () => {
                 this.main.getDatabaseExplorer().refreshAfterRetrievingDBStructure();
-                let lastPanelEntry = this.panelEntries.shift();
-                lastPanelEntry.$div.remove();
-                this.updateRollbackButtons();
             })
     }
 

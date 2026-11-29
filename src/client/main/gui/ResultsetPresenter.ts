@@ -240,7 +240,9 @@ export class ResultsetPresenter {
 
                                 workspace.database.version = 0;
                                 workspace.database.statements = [];
-                                main.networkManager.getNewStatements(workspace, () => {
+                                main.networkManager.getNewStatements(workspace, (allStatements, firstNewStatementIndex) => {
+                                    database.statements = allStatements;
+                                    database.version = firstNewStatementIndex + allStatements.length - 1;
                                     this.resetDatabase(database);
                                 })
 
@@ -257,7 +259,11 @@ export class ResultsetPresenter {
         });
     }
 
+    /**
+     * Rebuilds the database and the write history from database.statements.
+     */
     resetDatabase(database: WDatabase) {
+        this.main.getHistoryViewer().clearAndShowStatements(database.statements);
         this.main.getDatabaseTool().initializeWorker(database.templateDump, database.statements, () => {
             this.main.getDatabaseExplorer().refresh();
         })
