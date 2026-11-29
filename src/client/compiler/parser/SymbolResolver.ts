@@ -8,6 +8,7 @@ import { SQLMethodStore } from "./SQLMethods.js";
 import { Column, Table } from "./SQLTable.js";
 import { SQLBaseType, SQLType } from "./SQLTypes.js";
 import { SymbolTable } from "./SymbolTable.js";
+import type { SettingsStore } from "../../settings/SettingsStore.js";
 
 
 export class SymbolResolver {
@@ -17,9 +18,11 @@ export class SymbolResolver {
     module: Module;
     databaseTool: DatabaseTool;
     tables: Table[];
+    settings: SettingsStore;
 
-    constructor(databaseTool: DatabaseTool) {
+    constructor(databaseTool: DatabaseTool, settings: SettingsStore) {
         this.databaseTool = databaseTool;
+        this.settings = settings;
         this.tables = Table.fromTableStructureList(databaseTool.databaseStructure?.tables);
     }
 
@@ -76,7 +79,8 @@ export class SymbolResolver {
                     break;
             }
 
-            statement.hasErrors = statement.hasErrors || this.errorList.length > errorsBeforeStatement;
+            statement.hasErrors = statement.hasErrors
+                || this.errorList.slice(errorsBeforeStatement).some(error => error.level == "error");
 
         }
 
@@ -181,6 +185,12 @@ export class SymbolResolver {
     }
 
     checkColumnsAgainstGroupBy(columnList: ColumnNode[], groupByColumns: TermNode[]) {
+        let groupBySetting = this.settings.getValue("compiler.errors.correctGroupByAttributes");
+        let groupByErrorLevel: ErrorLevel | null = groupBySetting == "warning"
+            ? "warning"
+            : groupBySetting == "none" ? null : "error";
+        if (groupByErrorLevel == null) return;
+
         let columnsInGroupBy: string[] = [];
         for(let groupByColumn of groupByColumns){
             switch(groupByColumn.type){
@@ -200,9 +210,9 @@ export class SymbolResolver {
             if(columnNode.term.type == TokenType.dot || columnNode.term.type == TokenType.identifier){
                 if(!columnsInGroupBy.includes((columnNode.term.columnIdentifier || "").toLocaleLowerCase())){
                     if(groupByColumns.length > 0){
-                        this.pushError("Die Spalte " + (columnNode.term.columnIdentifier || "") + " ist in der GROUP BY-Klausel nicht enthalten.", "error", columnNode.position);
+                        this.pushError("Die Spalte " + (columnNode.term.columnIdentifier || "") + " ist in der GROUP BY-Klausel nicht enthalten.", groupByErrorLevel, columnNode.position);
                     } else {
-                        this.pushError("Die Spalten der Ergebnistabelle einer select-Anweisung mit Aggregatfunktionen müssen in der GROUP BY-Klausel enthalten sein.", "error", columnNode.position);
+                        this.pushError("Die Spalten der Ergebnistabelle einer select-Anweisung mit Aggregatfunktionen müssen in der GROUP BY-Klausel enthalten sein.", groupByErrorLevel, columnNode.position);
                     }
                 }
             }

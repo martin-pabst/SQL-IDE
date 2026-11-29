@@ -1,18 +1,11 @@
 import { TranslatedText } from "../../tools/language/LanguageManager";
 import type { Main } from "../main/Main";
 import { SettingsMessages } from "./SettingsMessages";
-import hoverOverOperator from '/assets/graphics/settings/hover_over_operator.png';
-import hoverOverMethod from '/assets/graphics/settings/hover_over_method.png';
-import hoverOverClass from '/assets/graphics/settings/hover_over_class.png';
-import scopeLines from '/assets/graphics/settings/scope_lines.png';
-import classDiagram from '/assets/graphics/settings/class_diagram.png';
 import explorer from '/assets/graphics/settings/explorer.png';
-import parameterHints from '/assets/graphics/settings/parameter_hints.png';
-import structureStatement from '/assets/graphics/settings/structure_statement_help.png';
-import variableShadowingError from '/assets/graphics/settings/variable_shadowing_error.png';
-import showHelpForKeywords from '/assets/graphics/settings/show_help_for_keywords.png';
+import hoverOverOperator from '/assets/graphics/settings/hover_over_operator.png';
+import scopeLines from '/assets/graphics/settings/scope_lines.png';
 
-import type * as monaco from 'monaco-editor'
+import type * as monaco from 'monaco-editor';
 import { SettingKey, SettingsScope, SettingValue } from "./SettingsStore";
 
 
@@ -167,6 +160,28 @@ export var AllSettingsMetadata: GroupOfSettingMetadata[] = [
                 ]
             },
 
+        ]
+    },
+    {
+        settingType: 'group',
+        name: SettingsMessages.CompilerSettingsName,
+        description: SettingsMessages.CompilerSettingsDescription,
+        settings: [
+            {
+                settingType: 'group',
+                name: SettingsMessages.CompilerErrorsName,
+                description: SettingsMessages.CompilerErrorsDescription,
+                settings: [
+                    {
+                        key: "compiler.errors.correctGroupByAttributes",
+                        settingType: 'setting',
+                        name: SettingsMessages.CorrectGroupByAttributesName,
+                        description: SettingsMessages.CorrectGroupByAttributesDescription,
+                        type: 'enumeration'
+                    }
+
+                ]
+            },
         ]
     },
     {

@@ -24,7 +24,9 @@ export type SettingsType = {
     "csvExport.separator": "comma" | "semicolon" | "tab",
     "csvExport.quotesAroundValues": "singleQuote" | "doubleQuote" | "none",
 
-    "schooladmin.functionality.pruefungen": "enabled" | "disabled"
+    "schooladmin.functionality.pruefungen": "enabled" | "disabled",
+
+    "compiler.errors.correctGroupByAttributes": "none" | "warning" | "error",
 
 
 }
@@ -49,7 +51,8 @@ export var SettingDefaultValues: SettingsType = {
     "csvExport.separator":  "tab",
     "csvExport.quotesAroundValues":  "none",
 
-    "schooladmin.functionality.pruefungen": "enabled"
+    "schooladmin.functionality.pruefungen": "enabled",
+    "compiler.errors.correctGroupByAttributes": "error",
 };
 
 export var SettingPrecedenceValues: Partial<{ [key in SettingKey]: SettingPrecedence }> = {

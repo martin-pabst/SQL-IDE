@@ -145,7 +145,7 @@ export class ResultsetPresenter {
         module.tokenList = lexed.tokens;
         new Parser().parse(module);
         let databaseTool = this.main.getDatabaseTool();
-        let symbolResolver: SymbolResolver = new SymbolResolver(databaseTool);
+        let symbolResolver: SymbolResolver = new SymbolResolver(databaseTool, this.main.getSettings());
         symbolResolver.start(module);
 
         let lines = statement.split("\n");

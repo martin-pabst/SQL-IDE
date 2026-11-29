@@ -49,7 +49,7 @@ export class Compiler {
         
         // 3rd pass: check symbols and types
         let databaseTool = this.main.getDatabaseTool();
-        let symbolResolver: SymbolResolver = new SymbolResolver(databaseTool);
+        let symbolResolver: SymbolResolver = new SymbolResolver(databaseTool, this.main.getSettings());
 
         for(let m of moduleStore.getModules()){
             symbolResolver.start(m);

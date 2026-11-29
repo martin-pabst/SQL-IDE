@@ -88,6 +88,42 @@ export class SettingsMessages {
         'fr': 'Éditeur'
     });
 
+    static CompilerSettingsName = () => lm({
+        'de': 'Compiler',
+        'en': 'Compiler',
+        'fr': 'Compilateur'
+    });
+
+    static CompilerSettingsDescription = () => lm({
+        'de': 'Hier können Sie die Einstellungen des Compilers anpassen.',
+        'en': 'Here you can adjust the compiler settings.',
+        'fr': 'Ici, vous pouvez ajuster les paramètres du compilateur.'
+    });
+
+    static CompilerErrorsName = () => lm({
+        'de': 'Compiler-Fehler',
+        'en': 'Compiler Errors',
+        'fr': 'Erreurs du compilateur'
+    });
+
+    static CompilerErrorsDescription = () => lm({
+        'de': 'Hier können Sie einstellen, welche Fehler der Compiler bemängeln soll.',
+        'en': 'Here you can set which errors the compiler should report.',
+        'fr': 'Ici, vous pouvez définir quels erreurs le compilateur doit signaler.'
+    });
+
+    static CorrectGroupByAttributesName = () => lm({
+        'de': 'Korrekte Gruppierung von Attributen in GROUP BY',
+        'en': 'Correct grouping of attributes in GROUP BY',
+        'fr': 'Regroupement correct des attributs dans GROUP BY'
+    });
+
+    static CorrectGroupByAttributesDescription = () => lm({
+        'de': 'Hier können Sie einstellen, ob der Compiler bemängeln soll, wenn in der Projektion (zwischen SELECT und FROM) Attribute vorkommen, die nicht in der GROUP BY-Klausel enthalten sind.',
+        'en': 'Here you can set whether the compiler should report an error if attributes occur in the projection (between SELECT and FROM) that are not included in the GROUP BY clause.',
+        'fr': 'Ici, vous pouvez définir si le compilateur doit signaler une erreur si des attributs apparaissent dans la projection (entre SELECT et FROM) qui ne sont pas inclus dans la clause GROUP BY.'
+    });
+
     static SettingDisabledByHigherPrecedence = () => lm({
         'de': 'Diese Einstellung wird von einer klassen- oder schulweiten Einstellung mit höherer Präzedenz überschrieben und kann daher nicht geändert werden.',
         'en': 'This setting is overridden by a class- or school-wide setting with higher precedence and therefore cannot be changed.',
