@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 SQL-IDE is a browser-based SQL learning environment (SQL counterpart of the Java [Online-IDE](https://github.com/martin-pabst/Online-IDE)). SQLite runs in the browser via sql.js (WASM). User SQL is **not** passed straight to SQLite: a custom compiler first lexes/parses/type-checks it to enforce strict, standard-like typing, produce friendlier error messages, accept much MySQL syntax (so MySQL dumps import), and feed context-sensitive editor help.
 
-This repo contains only the TypeScript client. The full IDE talks to the shared Online-IDE Java backend (not in this repo) under `/servlet/...`. The embedded version needs no server. Class/user/exam administration is a separate external app: `MainMenu` opens `teacherbackend.online-ide.de` with a single-use session token.
+This repo contains only the TypeScript client. The full IDE talks to the shared Online-IDE Java backend (not in this repo) under `/servlet/...`. The embedded version needs no server. Class/user/exam administration is a separate external app: `MainMenu` and `TeacherExplorer` open it with a single-use session token: in production (`main.isProduction`, set from the login response) at `teacherbackend.<current domain>`, otherwise at `http://localhost:3001`.
 
 ## Commands
 

@@ -213,9 +213,16 @@ export class TeacherExplorer {
             let buttonPruefungAdministration = this.classPanel.captionLineAddIconButton("img_gear", "right",
                 async () => {
                     let response = await ajaxAsync("servlet/getSingleUseSessionToken", {}) as GetSingleUseSessionTokenResponse;
-                    if (response.success) {
-                         window.open("https://teacherbackend.online-ide.de?" + SINGLEUSETOKEN + "=" + response.singleUseSessionToken + "&lang=" + (this.main.guiState.language ?? "de") + "&menuItem=manageTests");
-                    }
+                        if (response.success) {
+                            if(this.main.isProduction){
+
+                                let url = window.location.origin.replace("www.", ""). replace("https://", "https://teacherbackend.");
+
+                                window.open(url + "?" + SINGLEUSETOKEN + "=" + response.singleUseSessionToken + "&lang=" + (this.main.guiState.language ?? "de"));
+                            } else {
+                                window.open("http://localhost:3001?" + SINGLEUSETOKEN + "=" + response.singleUseSessionToken + "&lang=" + (this.main.guiState.language ?? "de"));
+                            }
+                        }
                 }, TeacherExplorerMessages.createNewTest());
 
             buttonPruefungAdministration.setVisible(false);

@@ -161,6 +161,8 @@ export class Login {
                 jQuery('#login-message').html('Fehler: Benutzername und/oder Passwort ist falsch.');
             } else {
 
+                this.main.isProduction = response.isProduction;
+
                 if (response.penaltyTimeInSeconds > 0) {
                     jQuery('#login-message').html(LoginMessages.penaltyTime(response.penaltyTimeInSeconds));
                     jQuery('#login-spinner>img').hide();

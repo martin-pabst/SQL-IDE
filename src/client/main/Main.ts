@@ -92,6 +92,8 @@ export class Main implements MainBase {
 
     guiState: GuiState;
 
+    isProduction: boolean = false;
+
     initGUI() {
 
         checkIfMousePresent();

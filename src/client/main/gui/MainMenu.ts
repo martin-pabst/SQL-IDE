@@ -247,8 +247,12 @@ export class MainMenu {
                     action: async () => {
                         let response = await ajaxAsync("servlet/getSingleUseSessionToken", {}) as GetSingleUseSessionTokenResponse;
                         if (response.success) {
-                            window.open("https://teacherbackend.online-ide.de?" + SINGLEUSETOKEN + "=" + response.singleUseSessionToken + "&lang=" + language);
-                            // window.open("http://localhost:3000?" + SINGLEUSETOKEN + "=" + response.singleUseSessionToken + "&lang=" + language);
+                            if (this.main.isProduction) {
+                                let url = window.location.origin.replace("www.", "").replace("https://", "https://teacherbackend.");
+                                window.open(url + "?" + SINGLEUSETOKEN + "=" + response.singleUseSessionToken + "&lang=" + language);
+                            } else {
+                                window.open("http://localhost:3001?" + SINGLEUSETOKEN + "=" + response.singleUseSessionToken + "&lang=" + language);
+                            }
                         }
                     }
                 }
