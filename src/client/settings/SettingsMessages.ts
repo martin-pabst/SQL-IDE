@@ -486,4 +486,22 @@ export class SettingsMessages {
         'fr': 'Pas de guillemets'
     });
 
+    static NoError = () => lm({
+        'de': 'Keine Meldung',
+        'en': 'No message',
+        'fr': 'Aucun message'
+    });
+
+    static Warning = () => lm({
+        'de': 'Warnung',
+        'en': 'Warning',
+        'fr': 'Avertissement'
+    });
+
+    static Error = () => lm({
+        'de': 'Fehler',
+        'en': 'Error',
+        'fr': 'Erreur'
+    });
+
 }

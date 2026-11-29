@@ -177,7 +177,17 @@ export var AllSettingsMetadata: GroupOfSettingMetadata[] = [
                         settingType: 'setting',
                         name: SettingsMessages.CorrectGroupByAttributesName,
                         description: SettingsMessages.CorrectGroupByAttributesDescription,
-                        type: 'enumeration'
+                        type: 'enumeration',
+                        optionValues: ["none", "warning", "error"],
+                        optionTexts: [
+                            SettingsMessages.NoError,
+                            SettingsMessages.Warning,
+                            SettingsMessages.Error
+                        ],
+                        action: (main, value) => {
+                            main.currentWorkspace.moduleStore.dirty = true;
+                            main.compileIfDirty();
+                        }
                     }
 
                 ]
