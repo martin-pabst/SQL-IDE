@@ -149,7 +149,7 @@ export class MainMenu {
                             { identifier: "-" },
                             { identifier: "Hoher Kontrast im Editor ein/aus", action: () => { editor.getAction("editor.action.toggleHighContrast").run(); } },
                             { identifier: "-" },
-                                                        {
+                            {
                                 identifier: GuiMessages.LinebreakOnOff(), action: () => {
                                     let wordWrap = this.main.editor.editor.getOption(monaco.editor.EditorOption.wordWrap);
                                     wordWrap = wordWrap == "on" ? "off" : "on";
@@ -248,8 +248,7 @@ export class MainMenu {
                         let response = await ajaxAsync("servlet/getSingleUseSessionToken", {}) as GetSingleUseSessionTokenResponse;
                         if (response.success) {
                             if (this.main.isProduction) {
-                                let url = window.location.origin.replace("www.", "").replace("https://", "https://teacherbackend.");
-                                window.open(url + "?" + SINGLEUSETOKEN + "=" + response.singleUseSessionToken + "&lang=" + language);
+                                window.open("https://teacherbackend.online-ide.de?" + SINGLEUSETOKEN + "=" + response.singleUseSessionToken + "&lang=" + language);
                             } else {
                                 window.open("http://localhost:3001?" + SINGLEUSETOKEN + "=" + response.singleUseSessionToken + "&lang=" + language);
                             }
