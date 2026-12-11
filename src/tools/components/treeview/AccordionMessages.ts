@@ -1,4 +1,4 @@
-import { lm } from "../../../../tools/language/LanguageManager";
+import { lm } from "../../language/LanguageManager";
 
 export class AccordionMessages {
     static createFolderTopmostLevel = () => lm({

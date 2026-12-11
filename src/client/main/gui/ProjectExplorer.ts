@@ -7,7 +7,6 @@ import { DistributeToStudentsDialog } from "./DistributeToStudentsDialog.js";
 import { Helper } from "./Helper.js";
 import jQuery from "jquery";
 import { ProjectExplorerMessages } from './language/ProjectExplorerMessages.js';
-import { AccordionMessages } from './language/AccordionMessages.js';
 import { GUIFile } from '../../compiler/parser/GUIFile.js';
 import { FileTypeManager } from '../../compiler/parser/FileTypeManager.js';
 import { downloadFile } from '../../../tools/HtmlTools.js';
@@ -23,6 +22,7 @@ import '/assets/css/projectexplorer.css';
 import type { IconButtonComponent } from '../../../tools/components/IconButtonComponent.js';
 import { DatabaseSettingsDialog } from './DatabaseSettingsDialog.js';
 import { Module } from '../../compiler/parser/Module.js';
+import { AccordionMessages } from '../../../tools/components/treeview/AccordionMessages.js';
 
 
 export class ProjectExplorer {
