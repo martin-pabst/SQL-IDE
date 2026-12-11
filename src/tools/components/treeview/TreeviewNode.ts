@@ -1,8 +1,8 @@
 import { AccordionMessages } from "../../../client/main/gui/language/AccordionMessages.ts";
 import { DOM } from "../../DOM.ts";
-import { ExpandCollapseComponent, type ExpandCollapseListener, type ExpandCollapseState } from "../../ExpandCollapseComponent.ts";
+import { ExpandCollapseComponent, type ExpandCollapseListener, type ExpandCollapseState } from "../ExpandCollapseComponent.ts";
 import { ContextMenuItem, isIPad, makeEditable, openContextMenu, preventTouchDefault } from "../../HtmlTools.ts";
-import { IconButtonComponent } from "../../IconButtonComponent.ts";
+import { IconButtonComponent } from "../IconButtonComponent.ts";
 import { DragKind, Treeview } from "./Treeview.ts";
 import { TreeviewMessages } from "./TreeviewMessages.ts";
 

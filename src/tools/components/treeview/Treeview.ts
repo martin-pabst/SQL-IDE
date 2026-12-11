@@ -6,8 +6,8 @@ import { TreeviewMessages } from './TreeviewMessages.ts';
 import { TreeviewNode, TreeviewNodeOnClickHandler } from './TreeviewNode.ts';
 import '/assets/css/icons.css';
 import '/assets/css/treeview.css';
-import { ExpandCollapseState } from "../../ExpandCollapseComponent.ts";
-import { IconButtonComponent } from "../../IconButtonComponent.ts";
+import { ExpandCollapseState } from "../ExpandCollapseComponent.ts";
+import { IconButtonComponent } from "../IconButtonComponent.ts";
 
 export type TreeviewConfig<E, K> = {
     keyExtractor?: (object: E) => K,

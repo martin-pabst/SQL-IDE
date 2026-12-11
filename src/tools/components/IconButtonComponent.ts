@@ -1,4 +1,4 @@
-import { DOM } from './DOM';
+import { DOM } from '../DOM';
 import '/assets/css/icons.css';
 
 export class IconButtonComponent {

@@ -20,7 +20,7 @@ import type { TeacherExplorer } from './TeacherExplorer.js';
 import { ajaxAsync } from '../../communication/AjaxHelper.js';
 import '/assets/css/icons.css';
 import '/assets/css/projectexplorer.css';
-import type { IconButtonComponent } from '../../../tools/IconButtonComponent.js';
+import type { IconButtonComponent } from '../../../tools/components/IconButtonComponent.js';
 import { DatabaseSettingsDialog } from './DatabaseSettingsDialog.js';
 import { Module } from '../../compiler/parser/Module.js';
 
