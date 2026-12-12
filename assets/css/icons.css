@@ -236,6 +236,20 @@
    background-image: url('../icons/dark/file.svg');
 }
 
+.img_filter {
+   width: 16px;
+   height: 16px;
+   background-repeat: no-repeat;
+   background-image: url('../icons/dark/filter.svg');
+}
+
+.img_filter-cancel {
+   width: 16px;
+   height: 16px;
+   background-repeat: no-repeat;
+   background-image: url('../icons/dark/filter-cancel.svg');
+}
+
 .img_foreign_key {
    width: 16px;
    height: 16px;
@@ -627,6 +641,8 @@
    .img_file-sql { background-image: url('../icons/light/file-sql.svg'); }
    .img_file-text { background-image: url('../icons/light/file-text.svg'); }
    .img_file { background-image: url('../icons/light/file.svg'); }
+   .img_filter { background-image: url('../icons/light/filter.svg'); }
+   .img_filter-cancel { background-image: url('../icons/light/filter-cancel.svg'); }
    .img_foreign_key { background-image: url('../icons/light/foreign_key.svg'); }
    .img_gear { background-image: url('../icons/light/gear.svg'); }
    .img_grid { background-image: url('../icons/light/grid.svg'); }
