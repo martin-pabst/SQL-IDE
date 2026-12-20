@@ -202,6 +202,8 @@ export class Treeview<E, K> extends AccordionElement {
     }
 
 
+    #collapseAllRequested: boolean = false;
+
     constructor(parent: HTMLDivElement | TreeviewAccordion, config?: TreeviewConfig<E, K>) {
 
         super(parent, config);
@@ -265,6 +267,7 @@ export class Treeview<E, K> extends AccordionElement {
         }
 
         this._lastExpandedHeight = config?.minHeight ?? 100;
+        this.#collapseAllRequested = config?.buttonCollapseAll === true;
 
         if (config) {
             if (config.contextMenu) {
@@ -354,7 +357,9 @@ export class Treeview<E, K> extends AccordionElement {
                 }, this.config.buttonAddElementsCaption);
         }
 
-        if (this.config.buttonAddFolders && this.config.buttonCollapseAll) {
+        // The default of buttonCollapseAll is true, but the button is only shown by default together with the
+        // add-folder button; treeviews without folder button have to ask for it explicitly.
+        if (this.config.buttonCollapseAll && (this.config.buttonAddFolders || this.#collapseAllRequested)) {
             this.captionLineAddIconButton("img_collapse-all", "left", () => {
                 this.collapseAllButRootnode();
             }, TreeviewMessages.collapseAll())
@@ -910,16 +915,16 @@ export class Treeview<E, K> extends AccordionElement {
         this.nodes.forEach(el => el.setFocus(false));
     }
 
-    selectElement(element: E, invokeCallback: boolean) {
+    selectElement(element: E, invokeCallback: boolean, scrollIntoView: boolean = true) {
         if (!element) {
             this.unselectAllNodes(true);
             return;
         }
         let node = this.findNodeByElement(element);
-        this.selectNodeAndSetFocus(node, invokeCallback);
+        this.selectNodeAndSetFocus(node, invokeCallback, scrollIntoView);
     }
 
-    selectNodeAndSetFocus(node: TreeviewNode<E, K>, invokeCallback: boolean) {
+    selectNodeAndSetFocus(node: TreeviewNode<E, K>, invokeCallback: boolean, scrollIntoView: boolean = true) {
         if (!node) return;
         node.select(invokeCallback);
         node.setFocus(true);
@@ -927,7 +932,7 @@ export class Treeview<E, K> extends AccordionElement {
         this.lastClickedNode = node;
         this.setNewNodesIntoRootFolder(false);
         node.expand();
-        if (this.scrollToSelectedElementEnabled()) {
+        if (this.scrollToSelectedElementEnabled() && scrollIntoView) {
             node.scrollIntoView();
         }
     }
