@@ -216,6 +216,10 @@ export class MainMenu {
                                 }
                             },
                             {
+                                identifier: GuiMessages.Shortcuts(),
+                                link: "shortcuts.html?lang=" + language
+                            },
+                            {
                                 identifier: "Über die Online-IDE...",
                                 link: "https://www.learnj.de/doku.php?id=javaonline:ueber"
                             },

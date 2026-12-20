@@ -7,6 +7,7 @@ export default mergeConfig(commonConfig, {
     rolldownOptions: {
       input: {
         main: ('./index.html'),
+        shortcuts: './shortcuts.html',
         // 'sqljs-worker': './src/client/sqljs-worker/sqljsWorker.ts'
       },
       output: {

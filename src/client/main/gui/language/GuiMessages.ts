@@ -1,6 +1,12 @@
 import { lm } from "../../../../tools/language/LanguageManager";
 
 export class GuiMessages {
+    static Shortcuts = () => lm({
+        "de": "Tastaturkommandos (shortcuts)",
+        "en": "Keyboard shortcuts",
+        "fr": "Raccourcis clavier"
+    })
+
         static LinebreakOnOff = () => lm({
         "de": "Automatischer Zeilenumbruch ein/aus",
         "en": "Automatic line break on/off",
