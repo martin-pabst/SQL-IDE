@@ -2098,7 +2098,7 @@ export class Parser {
         if (precedence < Parser.operatorPrecedence.length - 1) {
             left = this.parseTermBinary(precedence + 1);
         } else {
-            left = this.parseUnary();
+            left = this.parsePostfix();
         }
 
         let operators = Parser.operatorPrecedence[precedence];
@@ -2125,7 +2125,7 @@ export class Parser {
             if (precedence < Parser.operatorPrecedence.length - 1) {
                 right = this.parseTermBinary(precedence + 1);
             } else {
-                right = this.parseUnary();
+                right = this.parsePostfix();
             }
 
             left = {
@@ -2141,6 +2141,24 @@ export class Parser {
 
         return left;
 
+    }
+
+    /** "is null" and "is not null" can follow every kind of operand, e.g. a.b, count(*) or (a + b) */
+    parsePostfix(): TermNode {
+        let position = this.getCurrentPosition();
+        let term = this.parseUnary();
+
+        while (term != null && (this.tt == TokenType.isNull || this.tt == TokenType.isNotNull)) {
+            term = {
+                type: TokenType.unaryOp,
+                operand: term,
+                operator: this.tt,
+                position: position
+            };
+            this.nextToken();
+        }
+
+        return term;
     }
 
     parseBetween(left: TermNode, tt: TokenType.keywordBetween | TokenType.keywordNotBetween): TermNode {
@@ -2264,14 +2282,6 @@ export class Parser {
                             position: position
                         }
 
-                    } else if ([TokenType.isNull, TokenType.isNotNull].indexOf(this.tt) >= 0) {
-                        term = {
-                            type: TokenType.unaryOp,
-                            operand: term,
-                            operator: this.tt,
-                            position: position
-                        };
-                        this.nextToken();
                     }
                 }
 
