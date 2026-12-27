@@ -24,6 +24,12 @@ export type SettingMetadata = {
     type: 'enumeration' | 'string' | 'boolean';
     optionValues?: SettingValue[]; // For string settings with predefined options
     optionTexts?: TranslatedText[]; // For string settings with translated options
+    /**
+     * Values ordered from the most restrictive to the most generous one. If a student's classes have different
+     * values, the most restrictive one wins (see ClassSettingsMerger). Required for settings whose class value is
+     * binding (SettingPrecedenceValues 'classSchoolUserDefault').
+     */
+    restrictiveness?: SettingValue[];
     action?: SettingsAction; // Optional action to perform when the setting is changed
     image?: string;
     imageWidth?: string;
@@ -53,6 +59,7 @@ export var AllSettingsMetadata: GroupOfSettingMetadata[] = [
                 settings: [
                     {
                         key: "editor.hoverVerbosity.showHelpOnKeywordsAndOperators",
+                        restrictiveness: [false, true],
                         settingType: 'setting',
                         name: SettingsMessages.ShowHelpOnKeywordsAndOperators,
                         description: undefined,

@@ -91,6 +91,9 @@ export class PruefungManagerForStudents {
         projectExplorer.setWorkspaceActive(pruefungWorkspace);
         pruefungWorkspace.saved = false;
 
+        // during the exam only the settings of the exam's class count (a student may be member of several classes)
+        this.main.getSettings()?.setPruefungKlasseId?.(pruefung.klasse_id);
+
 
 
         // this.pruefung = pruefung;
@@ -144,6 +147,8 @@ export class PruefungManagerForStudents {
 
         
         this.pruefung = null;
+
+        this.main.getSettings()?.setPruefungKlasseId?.(null);
 
         this.main.projectExplorer.workspaceTreeview.setVisible(true);
         jQuery('#pruefunglaeuft').css('display', 'none');

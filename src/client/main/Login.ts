@@ -193,7 +193,9 @@ export class Login {
                     language: "de"
                 };
 
-                this.main.settings = new Settings(user, user.sql_settings, response.classSettings, response.schoolSettings);
+                // students: settings of all their classes are merged; during an exam only the exam's class counts
+                this.main.settings = new Settings(user, user.sql_settings, response.classSettingsList ?? response.classSettings,
+                    response.schoolSettings, response.activePruefung?.klasse_id);
 
                 this.main.startupAfterLogin();
 
