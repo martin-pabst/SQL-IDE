@@ -124,7 +124,7 @@ export class SettingsGUI {
             this.classSettings = response.classSettings.map(cs => ({
                 classId: cs.classId,
                 className: cs.className,
-                settings: SecureJSON.parse(cs.settings)
+                settings: SecureJSON.parse(cs.settings) ?? {}  // null as long as nothing has been set for the class
             }));
         }
     }
@@ -318,7 +318,7 @@ export class SettingsGUI {
             value = this.ownClassSettings[key];
             if(typeof value != 'undefined' && settingsPrecedence === 'classSchoolUserDefault') isForced = true;
         }
-        if (typeof value == 'undefined') {
+        if (typeof value == 'undefined' && this.currentScope != 'school') {
             value = this.schoolSettings[key];
             if(typeof value != 'undefined' && settingsPrecedence === 'classSchoolUserDefault') isForced = true;
         }
