@@ -5,7 +5,7 @@ import { TextPosition, TokenType, TokenTypeReadable } from "../lexer/Token.js";
 import { checkAlterTable } from "./AlterTableChecker.js";
 import { AlterTableNode, BinaryOpNode, ColumnNode, CreateTableNode, CreateViewNode, DeleteNode, DotNode, DropTableNode, GroupByNode, IdentifierNode, InsertNode, MethodcallNode, SelectNode, TableOrSubqueryNode, TermNode, UpdateNode } from "./AST.js";
 import { Module } from "./Module.js";
-import { SQLMethodStore } from "./SQLMethods.js";
+import { isAggregateFunction, SQLMethodStore } from "./SQLMethods.js";
 import { Column, Table } from "./SQLTable.js";
 import { SQLBaseType, SQLType } from "./SQLTypes.js";
 import { SymbolTable } from "./SymbolTable.js";
@@ -141,11 +141,11 @@ export class SymbolResolver {
                 }
             } else {
                 this.resolveTerm(columnNode.term);
-                let c1: Column = new Column(columnNode.alias, columnNode.term.sqlType, resultTable, false, true, null, false);
+                let c1: Column = new Column(columnNode.alias ?? this.getImplicitColumnName(columnNode.term), columnNode.term.sqlType, resultTable, false, true, null, false);
                 resultTable.columns.push(c1);
                 resultTypes.push(columnNode.term.sqlType);
                 
-                if (c1.identifier != null) {
+                if (columnNode.alias != null) {
                     selectNode.symbolTable.storeSymbol({
                         identifier: c1.identifier,
                         posOfDefinition: columnNode.term.position,
@@ -164,7 +164,10 @@ export class SymbolResolver {
             }
         }
 
-        // TODO: group by, order by
+        // Check this before union, because the symbol table is popped there.
+        this.checkColumnsAgainstGroupBy(selectNode);
+
+        // TODO: order by
 
         if(selectNode.union != null){
             this.symbolTableStack.pop();
@@ -174,50 +177,169 @@ export class SymbolResolver {
             }
         }
 
-        if(selectNode.groupByNode != null){
-            this.checkColumnsAgainstGroupBy(selectNode.columnList, selectNode.groupByNode.columnList);
-        } else {
-            if(selectNode.hasAggregateFunctions){
-                this.checkColumnsAgainstGroupBy(selectNode.columnList, []);
-            }
-        }
-
         return resultTable;
     }
 
-    checkColumnsAgainstGroupBy(columnList: ColumnNode[], groupByColumns: TermNode[]) {
+    /**
+     * If a select statement has a group by clause or aggregate functions, then outside of aggregate functions its
+     * columns may only refer to columns (or terms) which are part of the group by clause.
+     */
+    checkColumnsAgainstGroupBy(selectNode: SelectNode) {
+        if (selectNode.groupByNode == null && !selectNode.hasAggregateFunctions) return;
+
         let groupBySetting = this.settings.getValue("compiler.errors.correctGroupByAttributes");
         let groupByErrorLevel: ErrorLevel | null = groupBySetting == "warning"
             ? "warning"
             : groupBySetting == "none" ? null : "error";
         if (groupByErrorLevel == null) return;
 
-        let columnsInGroupBy: string[] = [];
-        for(let groupByColumn of groupByColumns){
-            switch(groupByColumn.type){
-                case TokenType.dot:
-                    this.resolveDot(groupByColumn);
-                    if(groupByColumn.columnIdentifier != null){
-                        columnsInGroupBy.push(groupByColumn.columnIdentifier.toLocaleLowerCase());
-                    }
-                    break;
-                case TokenType.identifier:
-                    columnsInGroupBy.push((groupByColumn.identifier || "").toLocaleLowerCase());
-                    break;
+        let fromTables = this.getFromTables(selectNode.fromNode);
+
+        // Columns of the result table, * is replaced by the columns of the tables
+        let resultColumns: { node: ColumnNode, term: TermNode }[] = [];
+        for (let columnNode of selectNode.columnList) {
+            if (columnNode.type == TokenType.allColumns) {
+                for (let column of fromTables.flatMap(ft => ft.table.columns)) {
+                    resultColumns.push({
+                        node: columnNode,
+                        term: { type: TokenType.identifier, identifier: column.identifier, position: columnNode.position }
+                    });
+                }
+            } else {
+                resultColumns.push({ node: columnNode, term: columnNode.term });
             }
         }
 
-        for(let columnNode of columnList){
-            if(columnNode.term.type == TokenType.dot || columnNode.term.type == TokenType.identifier){
-                if(!columnsInGroupBy.includes((columnNode.term.columnIdentifier || "").toLocaleLowerCase())){
-                    if(groupByColumns.length > 0){
-                        this.pushError("Die Spalte " + (columnNode.term.columnIdentifier || "") + " ist in der GROUP BY-Klausel nicht enthalten.", groupByErrorLevel, columnNode.position);
-                    } else {
-                        this.pushError("Die Spalten der Ergebnistabelle einer select-Anweisung mit Aggregatfunktionen müssen in der GROUP BY-Klausel enthalten sein.", groupByErrorLevel, columnNode.position);
-                    }
+        let groupByTerms: TermNode[] = [];
+        for (let term of selectNode.groupByNode?.columnList ?? []) {
+            if (term == null) continue;     // group by *
+            groupByTerms.push(term);
+
+            if (term.type == TokenType.dot) {
+                this.resolveDot(term);
+            } else if (term.type == TokenType.identifier) {
+                // group by <alias>; columns of the tables take precedence over aliases
+                let identifier = term.identifier.toLowerCase();
+                if (!fromTables.some(ft => this.hasColumn(ft.table, identifier))) {
+                    let aliasColumn = selectNode.columnList.find(c => c.alias?.toLowerCase() == identifier);
+                    if (aliasColumn != null) groupByTerms.push(aliasColumn.term);
                 }
+            } else if (term.type == TokenType.constantNode && term.constantType == TokenType.integerConstant) {
+                // group by <number of column>
+                let resultColumn = resultColumns[Number(term.constant) - 1];
+                if (resultColumn != null) groupByTerms.push(resultColumn.term);
             }
         }
+
+        let columnsWithError: Set<ColumnNode> = new Set();
+        for (let { node, term } of resultColumns) {
+            if (columnsWithError.has(node)) continue;   // at most one error for *
+
+            let ungroupedColumn = this.findUngroupedColumn(term, groupByTerms, fromTables);
+            if (ungroupedColumn == null) continue;
+
+            columnsWithError.add(node);
+            if (selectNode.groupByNode != null) {
+                this.pushError("Die Spalte " + this.getColumnIdentifier(ungroupedColumn) + " ist in der GROUP BY-Klausel nicht enthalten.", groupByErrorLevel, ungroupedColumn.position);
+            } else {
+                this.pushError("Die Spalten der Ergebnistabelle einer select-Anweisung mit Aggregatfunktionen müssen in der GROUP BY-Klausel enthalten sein.", groupByErrorLevel, ungroupedColumn.position);
+            }
+        }
+    }
+
+    /** Tables of the from clause with the name (alias) by which they are accessible */
+    private getFromTables(node: TableOrSubqueryNode): { name: string, table: Table }[] {
+        switch (node?.type) {
+            case TokenType.table:
+                let table = this.tables.find(t => t.identifier.toLowerCase() == node.identifier.toLowerCase());
+                return table == null ? [] : [{ name: (node.alias ?? node.identifier).toLowerCase(), table: table }];
+            case TokenType.keywordJoin:
+                return this.getFromTables(node.firstOperand).concat(this.getFromTables(node.secondOperand));
+            case TokenType.subquery:
+                return node.table == null ? [] : [{ name: node.alias?.toLowerCase(), table: node.table }];
+            default:
+                return [];
+        }
+    }
+
+    private hasColumn(table: Table, identifier: string): boolean {
+        return table.columns.some(c => c.identifier?.toLowerCase() == identifier?.toLowerCase());
+    }
+
+    /** Name of a result column without alias: name of the selected column or undefined if the term is more complex */
+    private getImplicitColumnName(term: TermNode): string | undefined {
+        while (term?.type == TokenType.rightBracket) term = term.termInsideBrackets;
+        return term?.type == TokenType.identifier || term?.type == TokenType.dot ? this.getColumnIdentifier(term) : undefined;
+    }
+
+    private getColumnIdentifier(node: IdentifierNode | DotNode): string {
+        return node.type == TokenType.dot ? node.identifierRight.identifier : node.identifier;
+    }
+
+    /** Returns the first column inside of term which is neither grouped nor parameter of an aggregate function. */
+    private findUngroupedColumn(term: TermNode, groupByTerms: TermNode[], fromTables: { name: string, table: Table }[]): IdentifierNode | DotNode | null {
+        if (term == null || groupByTerms.some(groupByTerm => this.isSameTerm(term, groupByTerm))) return null;
+
+        let operands: TermNode[] = [];
+
+        switch (term.type) {
+            // Unknown columns are reported elsewhere, columns of an outer select statement are constant here.
+            case TokenType.identifier:
+                return fromTables.some(ft => this.hasColumn(ft.table, term.identifier)) ? term : null;
+            case TokenType.dot:
+                let tableName = term.identifierLeft.identifier.toLowerCase();
+                return fromTables.some(ft => ft.name == tableName && this.hasColumn(ft.table, term.identifierRight.identifier)) ? term : null;
+            case TokenType.callMethod:
+                if (!isAggregateFunction(term.identifier)) operands = term.operands;
+                break;
+            case TokenType.binaryOp:
+                operands = [term.firstOperand, term.secondOperand];
+                break;
+            case TokenType.keywordBetween:
+                operands = [term.firstOperand, term.secondOperand, term.thirdOperand];
+                break;
+            case TokenType.unaryOp:
+                operands = [term.operand];
+                break;
+            case TokenType.rightBracket:
+                operands = [term.termInsideBrackets];
+                break;
+        }
+
+        for (let operand of operands) {
+            let column = this.findUngroupedColumn(operand, groupByTerms, fromTables);
+            if (column != null) return column;
+        }
+        return null;
+    }
+
+    /** Compares terms regardless of case, brackets and table names (t.a is considered to be the same as a). */
+    private isSameTerm(term1: TermNode, term2: TermNode): boolean {
+        while (term1?.type == TokenType.rightBracket) term1 = term1.termInsideBrackets;
+        while (term2?.type == TokenType.rightBracket) term2 = term2.termInsideBrackets;
+        if (term1 == null || term2 == null) return false;
+
+        if (term1.type == TokenType.identifier || term1.type == TokenType.dot) {
+            return (term2.type == TokenType.identifier || term2.type == TokenType.dot)
+                && this.getColumnIdentifier(term1)?.toLowerCase() == this.getColumnIdentifier(term2)?.toLowerCase();
+        }
+        if (term1.type == TokenType.constantNode && term2.type == TokenType.constantNode) {
+            return term1.constantType == term2.constantType && term1.constant == term2.constant;
+        }
+        if (term1.type == TokenType.callMethod && term2.type == TokenType.callMethod) {
+            let operands2 = term2.operands;
+            return term1.identifier.toLowerCase() == term2.identifier.toLowerCase()
+                && term1.operands.length == operands2.length
+                && term1.operands.every((operand, i) => this.isSameTerm(operand, operands2[i]));
+        }
+        if (term1.type == TokenType.binaryOp && term2.type == TokenType.binaryOp) {
+            return term1.operator == term2.operator && this.isSameTerm(term1.firstOperand, term2.firstOperand)
+                && this.isSameTerm(term1.secondOperand, term2.secondOperand);
+        }
+        if (term1.type == TokenType.unaryOp && term2.type == TokenType.unaryOp) {
+            return term1.operator == term2.operator && this.isSameTerm(term1.operand, term2.operand);
+        }
+        return false;
     }
 
     resolveDropTable(node: DropTableNode) {
@@ -426,12 +548,14 @@ export class SymbolResolver {
                 break;
 
             case TokenType.subquery:
+                let stackSize = this.symbolTableStack.length;
                 tosNode.table = this.resolveSelect(tosNode.query, []);
+                // Only the result columns of the subquery are visible outside, not its tables.
+                this.symbolTableStack.length = stackSize;
+
                 joinedTables.push(tosNode.table);
-                if (tosNode.alias != null) {
-                    tosNode.table.identifier = tosNode.alias;
-                    this.storeTableIntoSymbolTable(tosNode.table, tosNode.position);
-                }
+                if (tosNode.alias != null) tosNode.table.identifier = tosNode.alias;
+                this.storeTableIntoSymbolTable(tosNode.table, tosNode.position);
                 break;
 
             default:
@@ -441,13 +565,17 @@ export class SymbolResolver {
 
     storeTableIntoSymbolTable(table: Table, position: TextPosition, alias?: string) {
         let symbolTable = this.getCurrentSymbolTable();
-        symbolTable.storeSymbol({
-            identifier: alias == null ? table.identifier.toLowerCase() : alias.toLowerCase(),
-            posOfDefinition: position,
-            table: table,
-            referencedOnPositions: []
-        });
+        let tableName = alias ?? table.identifier;
+        if (tableName != null) {    // subqueries may have no name
+            symbolTable.storeSymbol({
+                identifier: tableName.toLowerCase(),
+                posOfDefinition: position,
+                table: table,
+                referencedOnPositions: []
+            });
+        }
         for (let column of table.columns) {
+            if (column.identifier == null) continue;    // e.g. count(*) without alias in a subquery
             symbolTable.storeSymbol({
                 identifier: column.identifier.toLowerCase(),
                 posOfDefinition: null,
@@ -568,7 +696,7 @@ export class SymbolResolver {
         }
         let table = tableSymbols[0].table;
 
-        let columns = table.columns.filter(c => c.identifier.toLowerCase() == node.identifierRight.identifier.toLowerCase());
+        let columns = table.columns.filter(c => c.identifier?.toLowerCase() == node.identifierRight.identifier.toLowerCase());
 
         if (columns.length == 0) {
             this.pushError("Die Tabelle " + node.identifierLeft.identifier + " hat keine Spalte mit dem Bezeichner " + node.identifierRight.identifier + ".", "error", node.identifierRight.position);

@@ -16,6 +16,12 @@ export class SQLMethod {
 
 }
 
+const aggregateFunctions = ["sum", "avg", "count", "min", "max"];
+
+export function isAggregateFunction(identifier: string): boolean {
+    return aggregateFunctions.includes(identifier.toLowerCase());
+}
+
 export class SQLMethodStore {
 
     static instance: SQLMethodStore;

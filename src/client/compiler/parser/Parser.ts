@@ -6,6 +6,7 @@ import { CompletionHint, Module } from "./Module.js";
 import { AlterTableMessages } from "./AlterTableMessages.js";
 import { ConstraintKind, getNamedConstraintsAndIndexes } from "./SQLiteTableDefinition.js";
 import { stringToLiteral } from "./SQLQuoting.js";
+import { isAggregateFunction } from "./SQLMethods.js";
 import { defaultValueFits, SQLBaseType, SQLNumberEnumType, SQLTextEnumType, SQLType } from "./SQLTypes.js";
 
 export type SQLStatement = {
@@ -2146,7 +2147,7 @@ export class Parser {
             columnList: [],
             position: position
         }
-        let tokenTypesAfterGroupBy = [TokenType.keywordHaving, TokenType.keywordSelect, TokenType.keywordOrder, TokenType.keywordLimit, TokenType.rightBracket, TokenType.semicolon];
+        let tokenTypesAfterGroupBy = [TokenType.keywordHaving, TokenType.keywordUnion, TokenType.keywordSelect, TokenType.keywordOrder, TokenType.keywordLimit, TokenType.rightBracket, TokenType.semicolon];
         gbn.columnList = this.parseColumnList(tokenTypesAfterGroupBy, false).map(columnNode => columnNode.term);
         if (this.tt == TokenType.keywordHaving) {
             this.nextToken();
@@ -2515,7 +2516,7 @@ export class Parser {
                         distinctBeforeParameters: parameters.distinctBeforeParameters
                     }
 
-                    if(["sum", "avg", "count", "min", "max", "count"].indexOf(identifier1.toLowerCase()) >= 0 && this.currentSelectNodeHasAggregateFunctions.length > 0){
+                    if(isAggregateFunction(identifier1) && this.currentSelectNodeHasAggregateFunctions.length > 0){
                         this.currentSelectNodeHasAggregateFunctions[this.currentSelectNodeHasAggregateFunctions.length - 1] = true;
                     }
 
