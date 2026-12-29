@@ -1405,6 +1405,7 @@ export class Parser extends QueryParser {
         node.baseType = type;
         let ignoresParameters = ["blob", "time", "datetime"].includes(type.category);
         if (parameters != null && !ignoresParameters) node.parameters = parameters;
+        if (this.isImport && ["binary", "varbinary"].includes(name)) node.binaryLength = parameters?.[0] ?? 1;
 
         return !hasError;
     }

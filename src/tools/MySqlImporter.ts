@@ -1,9 +1,10 @@
 import { Lexer } from "../client/compiler/lexer/Lexer.js";
 import { TokenType } from "../client/compiler/lexer/Token.js";
-import { AlterTableNode, CreateTableNode, NameWithPosition } from "../client/compiler/parser/AST.js";
+import { AlterTableNode, ConstantNode, CreateTableColumnNode, CreateTableNode, NameWithPosition, TermNode } from "../client/compiler/parser/AST.js";
 import { Module } from "../client/compiler/parser/Module.js";
 import { Parser, SQLStatement } from "../client/compiler/parser/Parser.js";
-import { quoteIdentifier } from "../client/compiler/parser/SQLQuoting.js";
+import { quoteIdentifier, stringToLiteral } from "../client/compiler/parser/SQLQuoting.js";
+import { SQLBaseType } from "../client/compiler/parser/SQLTypes.js";
 import { StatementCleaner } from "../client/compiler/parser/StatementCleaner.js";
 import { MainBase } from "../client/main/MainBase.js";
 import { SymbolResolverMessages } from "../client/compiler/parser/SymbolResolverMessages.js";
@@ -212,8 +213,118 @@ export class MySqlImporter {
         }
 
         this.createTableNodes.forEach(node => this.checkAutoIncrement(node));
+        this.convertBinaryColumns(statements);
 
         return this.makeDatabase(statements);
+    }
+
+    /**
+     * Some dumps contain numbers or texts in columns of type binary(n) or varbinary(n), e.g. _binary '1' for true. In MySQL they
+     * can be compared with numbers and texts, but a blob in SQLite is never equal to them. Therefore such a column gets the type
+     * - int if all values are whole numbers,
+     * - varchar(n) if all values are readable.
+     * Otherwise it remains a blob.
+     */
+    private convertBinaryColumns(statements: SQLStatement[]) {
+        for (let node of this.createTableNodes) {
+            for (let column of node.columnList) {
+                if (column.binaryLength == null) continue;
+
+                let constants = this.findConstantsOfColumn(statements, node, column);
+                if (constants == null || constants.length == 0) continue;
+                let contents = constants.map(c => this.getContent(c.node));
+
+                let hasDefault = column.defaultValue != null && column.defaultValue.toLowerCase() != "null";
+                if (hasDefault) contents.push(this.getContentOfDefault(column.defaultValue));
+                if (contents.includes(null)) continue;
+
+                let literals: string[];
+                if (contents.every(c => /^(0|-?[1-9]\d{0,14})$/.test(c))) {      // 007 would lose its zeros
+                    literals = contents;
+                } else if (contents.every(c => c == "\0" || c == "\x01")) {
+                    literals = contents.map(c => "" + c.charCodeAt(0));
+                } else if (contents.every(c => this.isReadable(c))) {
+                    literals = contents.map(c => stringToLiteral(c));
+                } else {
+                    continue;
+                }
+
+                constants.forEach(({ node: constant, statement }, i) => {
+                    if (constant.binaryText != null) {
+                        constant.literal = literals[i];
+                    } else if (constant.constantType == TokenType.blobConstant) {
+                        statement.edits.replace(constant.position, constant.position, literals[i]);
+                    }
+                    // SQLite converts all other constants to the type of the column.
+                });
+
+                if (hasDefault) column.defaultValue = literals[literals.length - 1];
+                let isText = literals[0].startsWith("'");
+                column.baseType = SQLBaseType.getBaseType(isText ? "varchar" : "int");
+                column.parameters = isText ? [column.binaryLength] : undefined;
+            }
+        }
+    }
+
+    /** All values except null which are inserted into the column. Returns null if there are others than constants. */
+    private findConstantsOfColumn(statements: SQLStatement[], table: CreateTableNode, column: CreateTableColumnNode): { node: ConstantNode, statement: SQLStatement }[] | null {
+        let isSame = (a: string, b: string) => a.toLocaleLowerCase() == b.toLocaleLowerCase();
+        let constants: { node: ConstantNode, statement: SQLStatement }[] = [];
+
+        for (let statement of statements) {
+            let ast = statement.ast;
+            if (ast.type != TokenType.keywordInsert || !isSame(ast.table.identifier, table.identifier)) continue;
+            if (ast.select != null) return null;
+
+            let index = ast.columnList.length > 0 ? ast.columnList.findIndex(c => isSame(c.identifier, column.identifier)) : table.columnList.indexOf(column);
+            if (index < 0) continue;
+
+            for (let row of ast.values) {
+                let value: TermNode = row[index];
+                if (value == null || value.type == TokenType.keywordDefault) continue;
+                if (value.type != TokenType.constantNode) return null;
+                if (value.constantType != TokenType.keywordNull) constants.push({ node: value, statement: statement });
+            }
+        }
+        return constants;
+    }
+
+    /** Returns null if the constant isn't valid text. */
+    private getContent(node: ConstantNode): string | null {
+        if (node.binaryText != null) return this.removePadding(node.binaryText);
+        switch (node.constantType) {
+            case TokenType.blobConstant: return this.decodeText("" + node.constant);
+            case TokenType.stringConstant:
+            case TokenType.integerConstant: return "" + node.constant;
+            default: return null;
+        }
+    }
+
+    /** @param sql e.g. 'abc', x'4142' or 12 */
+    private getContentOfDefault(sql: string): string | null {
+        if (/^x'/i.test(sql)) return this.decodeText(sql);
+        if (/^'[^]*'$/.test(sql)) return sql.substring(1, sql.length - 1).replace(/''/g, "'");
+        return /^-?\d+$/.test(sql) ? sql : null;
+    }
+
+    /** @param hex 0x4142 or x'4142' */
+    private decodeText(hex: string): string | null {
+        let digits = hex.replace(/^(0x|x')|'$/gi, "");
+        let bytes = Uint8Array.from(digits.match(/../g) ?? [], byte => Number.parseInt(byte, 16));
+        try {
+            return this.removePadding(new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes));
+        } catch (error) {
+            return null;
+        }
+    }
+
+    /** MySQL fills up values of type binary(n) with \0. */
+    private removePadding(text: string): string {
+        return text.replace(/([^\0])\0+$/, "$1");
+    }
+
+    private isReadable(text: string): boolean {
+        return !/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\ufffd]/.test(text);
     }
 
     /**

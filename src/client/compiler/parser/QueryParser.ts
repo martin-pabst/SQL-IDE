@@ -638,7 +638,8 @@ export abstract class QueryParser extends TokenReader {
             let node: ConstantNode = { type: TokenType.constantNode, position: next.position, constantType: next.tt, constant: next.value };
             let text = "";
             if (next.tt == TokenType.stringConstant) {
-                let bytes = Array.from(new TextEncoder().encode("" + next.value));
+                node.binaryText = "" + next.value;
+                let bytes = Array.from(new TextEncoder().encode(node.binaryText));
                 if (bytes.length == 1 && bytes[0] <= 1) {       // dumps contain values of type bit(1) in this form
                     node.constantType = TokenType.integerConstant;
                     node.constant = bytes[0];
@@ -647,7 +648,7 @@ export abstract class QueryParser extends TokenReader {
                     node.constantType = TokenType.blobConstant;
                     text = "x'" + bytes.map(b => b.toString(16).padStart(2, "0")).join("") + "'";
                 }
-                this.edits.replace(position, next.position, text);
+                this.edits.replace(position, next.position, () => node.literal ?? text);
             } else {
                 this.edits.replace(position, position, "");
             }

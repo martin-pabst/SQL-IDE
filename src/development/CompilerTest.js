@@ -551,6 +551,17 @@ COMMIT;
     check("import: remaining statements", q("select x from a") == "[[1],[3]]", q("select x from a"));
     check("import: errors", ["geometry", "foo", "no such table: b"].every(t => alerts[0]?.includes(t)), alerts.join());
 
+    // numbers and texts in columns of type binary(n)
+    q = await importSQL(`create table a(id int, b binary(1) default '0', c varbinary(5) not null default 0x4142, d binary(3), e binary(2), f binary(1), g blob, h binary(3), i binary(1) default 0x30, j binary(1));
+insert into a values (1, _binary '1', 0x4a61, _binary 'x\\0\\0', 0xff00, _binary '\\0', _binary 'ab', _binary '007', 0x31, _binary '1'), (2, NULL, _binary 'O\\'x', NULL, 0x4142, _binary '\x01', 0x4142, '12', '0', 0xff);
+insert into a(id, d) values (3, 'yes');`);
+    check("import: binary columns", q("select id, b, c, d, hex(e), f, hex(g), h, i, typeof(b), typeof(c), typeof(e), typeof(f), typeof(g), typeof(i) from a")
+        == JSON.stringify([[1, 1, "Ja", "x", "FF00", 0, "6162", "007", 1, "integer", "text", "blob", "integer", "blob", "integer"],
+        [2, null, "O'x", null, "4142", 1, "4142", "12", 0, "null", "text", "blob", "integer", "blob", "integer"],
+        [3, 0, "AB", "yes", "", null, "", null, 0, "integer", "text", "null", "null", "null", "integer"]]), q("select * from a") + q("select sql from sqlite_master") + alerts.join());
+    check("import: type of binary columns", /"b" int default 0 .*"c" varchar\(5\).*"d" varchar\(3\).*"e" blob.*"f" int .*"g" blob.*"h" varchar\(3\).*"i" int default 0 .*"j" blob/s.test(JSON.parse(q("select sql from sqlite_master"))[0][0]) && alerts.length == 0,
+        q("select sql from sqlite_master") + alerts.join());
+
     let rows = Array.from({ length: 3000 }, (_, i) => `(${i}, 'x\\'${i}')`).join(",");
     q = await importSQL(`create table a(x int, y text); insert into a values ${rows};`);
     check("import: many records", q("select count(*), max(y) from a where y = 'x''' || x") == '[[3000,"x\'999"]]', q("select count(*), max(y) from a") + alerts.join().substring(0, 500));

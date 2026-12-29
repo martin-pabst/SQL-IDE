@@ -31,7 +31,7 @@ Weitere Festlegungen:
 | Erweiterungen | E1 bis E29 und E32 mit den Ausnahmen unten; bei E30 und E31 klare Meldungen statt falscher Wirkung |
 | Priorität 3 | `collate`, `x'41'`, `.5`, `limit 1, 2`, `select all`, `insert or ignore/replace`, `replace into`, `truncate`, alle genannten Datentypen |
 | Schlüsselwörter als Spaltennamen | die störenden aus Kapitel 7, z.B. `start`, `comment`, `key`, `first`, `view` |
-| Import | Fehler werden angezeigt, eine fehlerhafte Anweisung bricht den Import nicht mehr ab, fehlende Typen ergänzt |
+| Import | Fehler werden angezeigt, eine fehlerhafte Anweisung bricht den Import nicht mehr ab, fehlende Typen ergänzt. Spalten vom Typ `binary(n)` und `varbinary(n)` werden zu `int`, wenn alle Werte ganze Zahlen sind (z.B. `_binary '1'`), zu `varchar(n)`, wenn alle Werte lesbarer Text sind, sonst zu `blob` |
 | Kapitel 9 | alles außer der Anzeige `enum ()` bei Views |
 
 Zusätzlich behoben: Meldungen des Compilers wurden ungefiltert als HTML angezeigt. Text aus dem Programm des Benutzers konnte so als HTML bzw. Skript wirken.

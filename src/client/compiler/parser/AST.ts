@@ -163,6 +163,7 @@ export type CreateTableColumnNode = {
     isUnique?: boolean,
     collate?: string,
     referencesPosition?: TextPosition,
+    binaryLength?: number,      // only in imports: length of the types binary and varbinary
 }
 
 export type GroupByNode = {
@@ -336,6 +337,8 @@ export type ConstantNode = {
     constant: any,
     hasSign?: boolean,          // -5 is one constant
     datatype?: "date" | "time" | "timestamp"    // date '2025-01-31'
+    binaryText?: string,        // content of _binary '...' (MySQL)
+    literal?: string            // replaces _binary '...', see MySqlImporter
 }
 
 export type MethodcallNode = {
