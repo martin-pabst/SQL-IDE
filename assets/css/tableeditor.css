@@ -1,0 +1,161 @@
+.jo_tableEditorTab {
+    overflow: hidden;
+}
+
+.jo_tableEditor {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    width: 100%;
+    box-sizing: border-box;
+    padding-left: 5px;
+    color: var(--fontColorNormal);
+}
+
+.jo_tableEditor-toolbar {
+    display: flex;
+    flex-direction: row;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 5px 4px 0;
+    font-size: 10pt;
+}
+
+.jo_tableEditor-pagination {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 4px;
+    margin-left: auto;
+    white-space: nowrap;
+    user-select: none;
+}
+
+.jo_tableEditor-message {
+    flex-shrink: 0;
+    padding: 3px 6px;
+    margin: 0 5px 4px 0;
+    font-size: 10pt;
+    border-left: 3px solid var(--error-position);
+}
+
+.jo_tableEditor-message.jo_tableEditor-error {
+    border-left-color: #e03c3c;
+    background-color: rgba(224, 60, 60, 0.15);
+}
+
+.jo_tableEditor-message:empty {
+    display: none;
+}
+
+.jo_tableEditor-scroll {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow: auto;
+    background-color: var(--console-top-background);
+}
+
+/* see datatable.css for the general appearance of the table */
+
+.jo_tableEditor-insertRow th {
+    background-color: var(--backgroundHeading, var(--console-top-background));
+    border-bottom-width: 2px;
+}
+
+.jo_tableEditor td {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    cursor: text;
+    /* don't scroll a focused cell behind the sticky head */
+    scroll-margin-top: 5em;
+}
+
+.jo_tableEditor-readonly td,
+.jo_tableEditor td.jo_tableEditor-blob {
+    cursor: default;
+}
+
+.jo_tableEditor-buttonCell {
+    width: 24px;
+    min-width: 24px;
+}
+
+.jo_tableEditor-buttonCell .jo_iconButton {
+    margin: auto;
+}
+
+.jo_tableEditor-pending {
+    opacity: 0.6;
+}
+
+.jo_tableEditor-newRow {
+    animation: jo_tableEditor_newRow 2s 1;
+}
+
+@keyframes jo_tableEditor_newRow {
+    from {
+        background-color: rgba(137, 209, 133, 0.6);
+    }
+}
+
+.jo_tableEditor td.jo_tableEditor-editing {
+    padding: 0;
+    overflow: visible;
+}
+
+.jo_tableEditor input,
+.jo_tableEditor select,
+.jo_tableEditor textarea {
+    box-sizing: border-box;
+    font: inherit;
+    line-height: inherit;
+    color: var(--fontColorNormal);
+    background-color: var(--console-top-background);
+    border: 1px solid var(--slider);
+    border-radius: 0;
+    margin: 0;
+    padding: 0.2rem;
+    outline: none;
+    scroll-margin-top: 5em;
+}
+
+.jo_tableEditor thead input,
+.jo_tableEditor thead select {
+    width: 100%;
+    min-width: 6em;
+}
+
+.jo_tableEditor-editing > * {
+    display: block;
+    width: 100%;
+    min-width: 4em;
+}
+
+.jo_tableEditor-editing > textarea {
+    min-width: 20em;
+    resize: vertical;
+}
+
+.jo_tableEditor input:focus,
+.jo_tableEditor select:focus,
+.jo_tableEditor textarea:focus {
+    border-color: #3794ff;
+}
+
+.jo_tableEditor input::placeholder {
+    color: gray;
+    opacity: 0.8;
+}
+
+.jo_tableEditor .jo_tableEditor-invalid,
+.jo_tableEditor .jo_tableEditor-invalid:focus {
+    border-color: #e03c3c;
+    background-color: rgba(224, 60, 60, 0.25);
+}
+
+/* button in the database tree */
+.jo_editTableButton {
+    flex-shrink: 0;
+    margin: 0 3px;
+}

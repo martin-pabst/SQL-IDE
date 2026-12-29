@@ -29,38 +29,16 @@
     text-overflow: ellipsis;
 }
 
+/* see datatable.css for the general appearance of the table */
 .jo_result-body table {
-  text-align: left;
-  position: relative;
-  border-collapse: collapse;
+    width: max-content;
 }
 
-.jo_result-body th {
-    border-left: 1px solid #444;
-    border-right: 1px solid #444;
-    padding: 0;
-    background-color: var(--table-heading);
-    user-select: none;
+/* Cells can't be opened as in the TableEditor, so show long texts completely */
+.jo_result-body .jo_dataTable td {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
 }
-
-.jo_result-body th>div {
-    padding: 0.25rem;
-    border-bottom: 2px solid #444;    
-    border-top: 2px solid #444;    
-}
-
-.jo_result-body td {
-    padding: 0.25rem;
-    border: 1px solid #444;
-    user-select: none;
-  }
-
-.jo_result-body th {
-    position: sticky;
-    top: 0; /* Don't forget this, required for the stickiness */
-  }
-
-.jo_result-body tr:nth-child(even) {background: var(--table-even)}
 
 .jo_pagination {
     display: flex;

@@ -446,7 +446,7 @@ export class Lexer {
                 if(this.currentChar != beginChar){
                     break;
                 }
-                text += beginChar;
+                // doubled quote inside the constant stands for one quote, which is appended below
             } else if (char == "\n" || char == endChar) {
                 this.pushError('Innerhalb einer String-Konstante wurde das Zeilenende erreicht.', text.length + 1, "error", line, column);
                 break;
@@ -455,10 +455,12 @@ export class Lexer {
             this.next();
         }
 
+        let length = this.column - column;  // in the source text, so including quotes and escape characters
+
         if (beginChar == "'") {
-            this.pushToken(TokenType.stringConstant, text, line, column, text.length + 2);
+            this.pushToken(TokenType.stringConstant, text, line, column, length);
         } else {
-            this.pushToken(TokenType.identifier, text, line, column, text.length + 2);
+            this.pushToken(TokenType.identifier, text, line, column, length);
             this.tokenList[this.tokenList.length - 1].isDoubleQuotedIdentifier = true;
         }
 

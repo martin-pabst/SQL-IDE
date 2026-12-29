@@ -1,4 +1,5 @@
 import { MainBase } from "../main/MainBase.js";
+import { quoteIdentifier } from "../compiler/parser/SQLQuoting.js";
 import jQuery from "jquery";
 import workerUrl from "./sqljsWorker?worker&url";
 import { WorkerSim } from "./sqljsWorkerSim.js";
@@ -253,7 +254,10 @@ export class DatabaseTool {
             let values = result[0]?.values;
             let types: ("table" | "view")[] = values?.map(value => value[2]);
 
-            values?.forEach(value => sql1 += `PRAGMA table_info("${value[0]}");\nPRAGMA foreign_key_list("${value[0]}");\nselect count(*) from "${value[0]}";\n\n`)
+            values?.forEach(value => {
+                let table = quoteIdentifier(value[0]);
+                sql1 += `PRAGMA table_info(${table});\nPRAGMA foreign_key_list(${table});\nselect count(*) from ${table};\n\n`;
+            })
 
             if (sql1 != "") {
                 this.executeQuery(sql1, (result1) => {
@@ -331,7 +335,7 @@ export class DatabaseTool {
                 let enumValues: string[] = [];
 
                 if (type.indexOf("Enum") >= 0) {
-                    let rs = `"${name}" ${type} .* check\\("${name}" in \\((.*)\\)\\)`;
+                    let rs = `"${name}" ${type}.* check\\("${name}" in \\((.*)\\)\\)`;
                     let regEx = new RegExp(rs);
                     let match = tableSQL.match(regEx);
                     if (match != null) {

@@ -1,4 +1,5 @@
 import { TokenType } from "../lexer/Token.js";
+import { stringToLiteral } from "./SQLQuoting.js";
 
 type CheckFunction = (columnIdentifier: string, parameterValues: any[]) => string;
 type OutputFunction = (value: any, parameterValues: any[]) => string;
@@ -237,7 +238,7 @@ export class SQLTextEnumType extends SQLBaseType {
     
     constructor(public values: string[]){
         super("textEnum", [], 
-        (ci, pv) => `check(${ci} in (${values.map(v => "'" + v + "'").join(', ')}))`,
+        (ci, pv) => `check(${ci} in (${values.map(v => stringToLiteral(v)).join(', ')}))`,
         (v: string, pv) => v,
         ["text", "varchar", "char"]
         )

@@ -10,6 +10,7 @@ import { DOM } from "../../../tools/DOM.js";
 import compileGIF from '/assets/graphics/compile.gif';
 import { ResultsetPresenter } from "./ResultsetPresenter.js";
 import { HistoryViewer } from "./HistoryViewer.js";
+import { TableEditor } from "./TableEditor.js";
 
 export class BottomDiv {
 
@@ -20,6 +21,7 @@ export class BottomDiv {
     gradingManager: GradingManager;
     resultsetPresenter: ResultsetPresenter;
     historyViewer: HistoryViewer;
+    tableEditor: TableEditor;
 
     $updateTimer: JQuery<HTMLElement>;
 
@@ -46,6 +48,7 @@ export class BottomDiv {
         }
 
         this.historyViewer = new HistoryViewer(main, this.tabManager);
+        this.tableEditor = new TableEditor(main, this.tabManager);
 
         if (!isEmbedded) {
             this.networkBusy = DOM.makeElement(this.tabManager.tabheadingRightDiv, 'img', 'jo_network_busy') as HTMLImageElement;

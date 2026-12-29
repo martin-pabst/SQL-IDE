@@ -1,6 +1,7 @@
 import { TokenType } from "../lexer/Token.js";
 import { ASTNode, ConstantNode, CreateTableColumnNode, CreateTableNode, ForeignKeyInfo, InsertNode } from "./AST.js";
 import { SQLStatement } from "./Parser.js";
+import { quoteIdentifier, stringToLiteral } from "./SQLQuoting.js";
 
 export class StatementCleaner {
 
@@ -26,7 +27,7 @@ export class StatementCleaner {
 
 
     cleanInsertStatement(ast: InsertNode): string {
-        let statementHeader: string = `insert into ${ast.table.identifier}`;
+        let statementHeader: string = `insert into ${this.escapeIdentifier(ast.table.identifier)}`;
 
         if (ast.columnList != null && ast.columnList.length > 0) {
             statementHeader += `(${ast.columnList.map(c => this.escapeIdentifier(c.identifier)).join(", ")})`;
@@ -56,9 +57,7 @@ export class StatementCleaner {
 
     cleanValue(v: ConstantNode) {
         if (v.constantType == TokenType.stringConstant) {
-            let s: string = v.constant;
-            s = s.replace(/'/g, "''");
-            return `'${s}'`;
+            return stringToLiteral(v.constant);
         } else {
             return v.constant;
         }
@@ -154,7 +153,7 @@ export class StatementCleaner {
     }
 
     escapeIdentifier(id: string){
-        return '"' + id + '"';
+        return quoteIdentifier(id);
     }
 
     escapeIdentifiers(list: string[]):string[] {

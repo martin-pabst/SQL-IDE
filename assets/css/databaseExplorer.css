@@ -24,11 +24,14 @@
     flex-direction: row;
 }
 
-.jo_tableheaderlink:hover {
+/* not .jo_tableheaderlink:hover, because the edit button inside of it has a different function */
+.jo_tableicon:hover ~ .jo_tableidentifier,
+.jo_tableidentifier:hover {
     color: var(--fontColorLight);
 }
 
-.jo_tableheaderlink:active {
+.jo_tableicon:active ~ .jo_tableidentifier,
+.jo_tableidentifier:active {
     font-weight: bold;
 }
 

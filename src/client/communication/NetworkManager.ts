@@ -395,7 +395,8 @@ export class NetworkManager {
 
 
 
-    getNewStatements(workspace: Workspace, callback: (statements: string[], firstNewStatementIndex: number) => void) {
+    getNewStatements(workspace: Workspace, callback: (statements: string[], firstNewStatementIndex: number) => void,
+        errorCallback?: (error: string) => void) {
         let request: GetNewStatementsRequest = {
             workspaceId: workspace.id,
             version_before: workspace.database.version
@@ -405,13 +406,18 @@ export class NetworkManager {
             if (response.success) {
                 callback(response.newStatements, response.firstNewStatementIndex);
             }
-        });
+        }, errorCallback);
     }
 
-    AddDatabaseStatements(workspace: Workspace, statements: string[], callback: (statements_before: string[], new_version: number) => void) {
+    /**
+     * @param version_before version of the database before the statements were executed. If the server already has a newer
+     * version then another user was faster, and the server returns the statements in between as statements_before.
+     */
+    AddDatabaseStatements(workspace: Workspace, version_before: number, statements: string[], callback: (statements_before: string[], new_version: number) => void,
+        errorCallback?: (error: string) => void) {
         let request: AddDatabaseStatementsRequest = {
             workspaceId: workspace.id,
-            version_before: workspace.database.version,
+            version_before: version_before,
             statements: statements
         }
 
@@ -419,7 +425,7 @@ export class NetworkManager {
             if (response.success) {
                 callback(response.statements_before, response.new_version);
             }
-        });
+        }, errorCallback);
     }
 
     fetchDatabase(workspace: Workspace, callback: (error: string) => void) {

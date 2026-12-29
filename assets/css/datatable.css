@@ -1,0 +1,59 @@
+/* Table with records, used by TableEditor and ResultsetPresenter */
+
+/* border-collapse: separate, because collapsed borders don't move with sticky elements */
+.jo_dataTable {
+    border-collapse: separate;
+    border-spacing: 0;
+    text-align: left;
+    color: var(--fontColorNormal);
+    font-family: Consolas, "Roboto Mono", "Courier New", monospace;
+    line-height: 1.3;
+}
+
+/* column identifiers (and the row to insert records) stay visible */
+.jo_dataTable thead {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+}
+
+.jo_dataTable th,
+.jo_dataTable td {
+    box-sizing: border-box;
+    border: solid #444;
+    border-width: 0 1px 1px 0;
+    padding: 0.25rem;
+    font-weight: normal;
+}
+
+.jo_dataTable th:first-child,
+.jo_dataTable td:first-child {
+    border-left-width: 1px;
+}
+
+.jo_dataTable-headings th {
+    background-color: var(--table-heading);
+    border-top-width: 1px;
+    font-weight: bold;
+    user-select: none;
+}
+
+.jo_dataTable td {
+    height: 1.9em;
+    max-width: 40em;
+    white-space: pre;
+    user-select: none;
+}
+
+.jo_dataTable tbody tr:nth-child(even) {
+    background-color: var(--table-even);
+}
+
+.jo_dataTable tbody tr:hover {
+    background-color: var(--file-hover);
+}
+
+.jo_dataTable-null {
+    color: gray;
+    font-style: italic;
+}

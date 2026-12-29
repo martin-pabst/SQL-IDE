@@ -3,6 +3,7 @@ import { TokenType } from "../client/compiler/lexer/Token.js";
 import { AlterTableNode, CreateTableNode, InsertNode } from "../client/compiler/parser/AST.js";
 import { Module } from "../client/compiler/parser/Module.js";
 import { Parser, SQLStatement } from "../client/compiler/parser/Parser.js";
+import { quoteIdentifier } from "../client/compiler/parser/SQLQuoting.js";
 import { StatementCleaner } from "../client/compiler/parser/StatementCleaner.js";
 import { MainBase } from "../client/main/MainBase.js";
 import { LoadableDatabase } from "./DatabaseLoader.js";
@@ -154,7 +155,7 @@ export class MySqlImporter {
                             unique: index.unique,
                             position: null, endPosition: null, symbolTable: null
                         },
-                        sql: `create ${index.unique ? 'unique ' : ''}index ${index.index_name} on ${tmn.tableIdentifier}(${index.column});`,
+                        sql: `create ${index.unique ? 'unique ' : ''}index ${quoteIdentifier(index.index_name)} on ${quoteIdentifier(tmn.tableIdentifier)}(${quoteIdentifier(index.column)});`,
                         resultTypes: []
                     })
                 }

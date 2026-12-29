@@ -1,9 +1,12 @@
 import { MainBase } from "../MainBase.js";
 import { Table} from "../../compiler/parser/SQLTable.js";
+import { quoteIdentifier } from "../../compiler/parser/SQLQuoting.js";
 import { DatabaseStructure } from "../../sqljs-worker/DatabaseTools.js";
 import { downloadFile, openContextMenu } from "../../../tools/HtmlTools.js";
 import jQuery from "jquery";
 import { CsvExporter } from "./CsvExporter.js";
+import { IconButtonComponent } from "../../../tools/components/IconButtonComponent.js";
+import { TableEditorMessages } from "./language/TableEditorMessages.js";
 
 export class DatabaseExplorer {
 
@@ -47,6 +50,7 @@ export class DatabaseExplorer {
             }
         }
 
+        this.main.getBottomDiv()?.tableEditor?.onDatabaseChanged();
     }
 
     renderTable(table: Table): JQuery<HTMLElement> {
@@ -57,14 +61,23 @@ export class DatabaseExplorer {
            <div class="jo_tableheader">
               <div class="${isCollapsed ? 'img_tree-collapsed' : 'img_tree-expanded'} jo_treeswitch jo_button jo_active"></div>
               <div class="jo_tableheaderlink">
-                <div class="${table.type == "table" ? "img_table" : "img_view"}"></div>
-                <div>${table.identifier}</div></div><div class="jo_tablesize">(${table.type == "view" ? "View, " : ""}${table.size}&nbsp;Datensätze)</div>
+                <div class="jo_tableicon ${table.type == "table" ? "img_table" : "img_view"}"></div>
+                <div class="jo_tableidentifier">${table.identifier}</div></div><div class="jo_tablesize">(${table.type == "view" ? "View, " : ""}${table.size}&nbsp;Datensätze)</div>
               </div>
             </div>
         </div>`);
 
 
         const $tableHeader = $table.find('.jo_tableheader');
+
+        if (table.type == "table") {
+            // between table icon and identifier
+            let editButton = new IconButtonComponent($table.find('.jo_tableheaderlink')[0], "img_edit", (event: PointerEvent) => {
+                if (event.button == 0) this.main.getBottomDiv().tableEditor.showTable(table.identifier);
+            }, TableEditorMessages.EditTable());
+            editButton.divElement.classList.add('jo_editTableButton');
+            $table.find('.img_table').after(editButton.divElement);
+        }
 
         $tableHeader[0].addEventListener("contextmenu", (e) => { e.preventDefault() });
 
@@ -150,7 +163,7 @@ export class DatabaseExplorer {
     }
 
     csvExport(table: Table){
-        let statement = "select * from " + table.identifier + ";";
+        let statement = "select * from " + quoteIdentifier(table.identifier) + ";";
         this.main.getDatabaseTool().executeQuery(statement,
             (results) => {
 
@@ -162,7 +175,7 @@ export class DatabaseExplorer {
     }
 
     dropTable(table: Table){
-        let statement = "drop table " + table.identifier + ";";
+        let statement = "drop table " + quoteIdentifier(table.identifier) + ";";
         this.main.getResultsetPresenter().excecuteStatementsFromString(statement);
     }
 
