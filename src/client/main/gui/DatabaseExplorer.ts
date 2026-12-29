@@ -72,7 +72,7 @@ export class DatabaseExplorer {
               <div class="${isCollapsed ? 'img_tree-collapsed' : 'img_tree-expanded'} jo_treeswitch jo_button jo_active"></div>
               <div class="jo_tableheaderlink">
                 <div class="jo_tableicon ${table.type == "table" ? "img_table" : "img_view"}"></div>
-                <div class="jo_tableidentifier">${table.identifier}</div></div><div class="jo_tablesize">(${table.type == "view" ? DatabaseMessages.view() + ", " : ""}${DatabaseMessages.recordCount(table.size)})</div>
+                <div class="jo_tableidentifier" title="${DatabaseMessages.showTable()}">${table.identifier}</div></div><div class="jo_tablesize">(${table.type == "view" ? DatabaseMessages.view() + ", " : ""}${DatabaseMessages.recordCount(table.size)})</div>
               </div>
             </div>
         </div>`);

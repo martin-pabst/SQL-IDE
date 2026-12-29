@@ -42,7 +42,7 @@ type Job = {
 }
 
 /**
- * Tab "Edit table": lets the user insert, change and delete records without writing SQL.
+ * Tab "Edit tables": lets the user insert, change and delete records without writing SQL.
  *
  * Every change is executed as SQL statement by ResultsetPresenter.executeGeneratedStatement. The statements are
  * executed strictly one after another (see jobs). Whenever the database changes (own changes, statements in the code
@@ -88,7 +88,7 @@ export class TableEditor {
     private ignoreBlur: boolean = false;
 
     constructor(private main: MainBase, tabManager: TabManager) {
-        this.tab = new Tab('TableEditor', TableEditorMessages.EditTable(), ["jo_editorFontSize", "jo_tableEditorTab"]);
+        this.tab = new Tab('TableEditor', TableEditorMessages.EditTables(), ["jo_editorFontSize", "jo_tableEditorTab"]);
         tabManager.addTab(this.tab);
         this.tab.onShow = () => {
             if (this.reloadNeeded) this.loadRows();

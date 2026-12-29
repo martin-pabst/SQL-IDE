@@ -99,6 +99,7 @@ export class DatabaseMessages {
         "fr": `${size}&nbsp;${size == 1 ? "enregistrement" : "enregistrements"}`
     });
     static view = () => lm({ "de": "View", "en": "view", "fr": "vue" });
+    static showTable = () => lm({ "de": "Tabelle anzeigen", "en": "Show table", "fr": "Afficher la table" });
     static csvExport = () => lm({ "de": "CSV-Export", "en": "CSV export", "fr": "Exportation CSV" });
     static dropTable = () => lm({ "de": "Tabelle löschen (drop table)", "en": "Delete table (drop table)", "fr": "Supprimer la table (drop table)" });
     static cancel = () => lm({ "de": "Abbrechen", "en": "Cancel", "fr": "Annuler" });

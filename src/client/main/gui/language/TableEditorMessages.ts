@@ -2,6 +2,14 @@ import { lm } from "../../../../tools/language/LanguageManager";
 
 export class TableEditorMessages {
 
+    /** caption of the tab */
+    static EditTables = () => lm({
+        "de": "Tabellen bearbeiten",
+        "en": "Edit tables",
+        "fr": "Modifier les tables"
+    })
+
+    /** tooltip of the button in the database tree */
     static EditTable = () => lm({
         "de": "Tabelle bearbeiten",
         "en": "Edit table",

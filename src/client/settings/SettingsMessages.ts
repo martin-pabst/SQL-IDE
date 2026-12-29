@@ -487,9 +487,9 @@ export class SettingsMessages {
     });
 
     static TableViewEditorDescription = () => lm({
-        'de': 'Legt fest, ob der Editor zum Bearbeiten von Tabellen ohne SQL zur Verfügung steht (Reiter "Tabelle bearbeiten" und Stift-Symbole im Datenbankbaum).',
-        'en': 'Determines whether the editor for editing tables without SQL is available (tab "Edit table" and pencil icons in the database tree).',
-        'fr': 'Détermine si l\'éditeur permettant de modifier les tables sans SQL est disponible (onglet "Modifier la table" et icônes de crayon dans l\'arborescence de la base de données).'
+        'de': 'Legt fest, ob der Editor zum Bearbeiten von Tabellen ohne SQL zur Verfügung steht (Reiter "Tabellen bearbeiten" und Stift-Symbole im Datenbankbaum).',
+        'en': 'Determines whether the editor for editing tables without SQL is available (tab "Edit tables" and pencil icons in the database tree).',
+        'fr': 'Détermine si l\'éditeur permettant de modifier les tables sans SQL est disponible (onglet "Modifier les tables" et icônes de crayon dans l\'arborescence de la base de données).'
     });
 
     static CsvExportSettingsName = () => lm({
