@@ -181,6 +181,25 @@ export class ThemeManager {
                 "--resetDialog-cancelButton-background": "rgb(15, 104, 15)",
                 "--resetDialog-okButton-background": "rgb(128, 33, 33)",
 
+                // database diagram (tab "DB (Graph)")
+                "--classdiagram-background": "var(--tab-active-background)",
+                "--classdiagram-foreground": "#ffffff",
+                "--classdiagram-dragging-background": "#5c5a1e",
+                "--classdiagram-key": "#ffd914",
+                "--classdiagram-triangle": "#ffffff",
+                "--classdiagram-triangle-hover": "#b0b8d8",
+                "--classdiagram-arrow-0": "#4da6ff",
+                "--classdiagram-arrow-1": "#e08a4a",
+                "--classdiagram-arrow-2": "#2fbf7a",
+                "--classdiagram-arrow-3": "#ff7a45",
+                "--classdiagram-arrow-4": "#6ef08a",
+                "--classdiagram-arrow-5": "#8c8cff",
+                "--classdiagram-arrow-6": "#ffc24d",
+                "--classdiagram-arrow-7": "#ffa8bb",
+                "--classdiagram-arrow-8": "#b57aff",
+                "--classdiagram-arrow-9": "#e8739f",
+                "--classdiagram-arrow-10": "#ff5c5c",
+
                 //bottomDiv
                 "--bottomdiv-tabheading-hover": "white",
                 "--bottomdiv-tabheading-active": "rgb(97,97,255)",
@@ -301,6 +320,25 @@ export class ThemeManager {
                 "--resetDialog-button-color": "#000000",
                 "--resetDialog-cancelButton-background": "rgb(140, 210, 140)",
                 "--resetDialog-okButton-background": "rgb(240, 140, 140)",
+
+                // database diagram (tab "DB (Graph)")
+                "--classdiagram-background": "#ffffff",
+                "--classdiagram-foreground": "#000000",
+                "--classdiagram-dragging-background": "#eceba1",
+                "--classdiagram-key": "#dbb200",
+                "--classdiagram-triangle": "#0040ff",
+                "--classdiagram-triangle-hover": "#8297dd",
+                "--classdiagram-arrow-0": "#0075dc",
+                "--classdiagram-arrow-1": "#993f00",
+                "--classdiagram-arrow-2": "#005c31",
+                "--classdiagram-arrow-3": "#ff5005",
+                "--classdiagram-arrow-4": "#2bce48",
+                "--classdiagram-arrow-5": "#0000ff",
+                "--classdiagram-arrow-6": "#ffa405",
+                "--classdiagram-arrow-7": "#ffa8bb",
+                "--classdiagram-arrow-8": "#740aff",
+                "--classdiagram-arrow-9": "#990000",
+                "--classdiagram-arrow-10": "#ff0000",
 
                 //bottomDiv
                 "--bottomdiv-tabheading-hover": "#424242",

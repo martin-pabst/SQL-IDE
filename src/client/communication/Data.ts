@@ -1,4 +1,5 @@
 import jQuery from "jquery";
+import type { SerializedDatabaseDiagram } from "../main/gui/diagrams/DatabaseDiagram.js";
 
 export type Application = 1 | 2;    // 1 == OnlineIDE, 2 == SQLIDE
 
@@ -29,7 +30,7 @@ export type ViewMode = {
 
 
 export type WorkspaceSettings = {
-
+    databaseDiagram?: SerializedDatabaseDiagram
 }
 
 export type FileData = {

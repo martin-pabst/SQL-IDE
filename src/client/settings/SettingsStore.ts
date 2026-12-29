@@ -24,6 +24,8 @@ export type SettingsType = {
     "csvExport.separator": "comma" | "semicolon" | "tab",
     "csvExport.quotesAroundValues": "singleQuote" | "doubleQuote" | "none",
 
+    "databaseDiagram.background": "transparent" | "white",
+
     "schooladmin.functionality.pruefungen": "enabled" | "disabled",
 
     "compiler.errors.correctGroupByAttributes": "none" | "warning" | "error",
@@ -50,6 +52,8 @@ export var SettingDefaultValues: SettingsType = {
     "csvExport.withColumnIdentifiers": true,
     "csvExport.separator":  "tab",
     "csvExport.quotesAroundValues":  "none",
+
+    "databaseDiagram.background": "transparent",
 
     "schooladmin.functionality.pruefungen": "enabled",
     "compiler.errors.correctGroupByAttributes": "error",

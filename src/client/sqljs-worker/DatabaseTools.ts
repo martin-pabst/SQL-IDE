@@ -41,12 +41,19 @@ export type ColumnStructure = {
     dumpValueFunction?: (any) => string
 }
 
+export type ForeignKeyStructure = {
+    columns: string[];
+    referencedTable: string;
+    referencedColumns: string[];    // empty if the foreign key references the primary key without naming its columns
+}
+
 export type TableStructure = {
     name: string;
     size: number;
     columns: ColumnStructure[];
     completeSQL: string;
     type: ("table" | "view");
+    foreignKeys: ForeignKeyStructure[];
     indexes?: IndexDefinition[];    // without those SQLite creates automatically for unique constraints
 }
 
@@ -338,6 +345,7 @@ SELECT name, sql, tbl_name as indexed_table FROM sqlite_master WHERE type='index
                 size: 0,
                 completeSQL: tableSQL,
                 columns: [],
+                foreignKeys: [],
                 type: types[i]
             }
 
@@ -356,6 +364,7 @@ SELECT name, sql, tbl_name as indexed_table FROM sqlite_master WHERE type='index
             index++;
 
             tableStructure.size = size;
+            tableStructure.foreignKeys = this.parseForeignKeys(foreignKeyList ?? []);
 
             columnArray.forEach(columnArray1 => {
                 let cid: number = columnArray1[0];
@@ -423,6 +432,26 @@ SELECT name, sql, tbl_name as indexed_table FROM sqlite_master WHERE type='index
 
         return this.databaseStructure;
 
+    }
+
+    /**
+     * @param foreignKeyList result of PRAGMA foreign_key_list: one row for each column, the rows of a foreign key have
+     * the same id. Columns: ["id", "seq", "table", "from", "to", "on_update", "on_delete", "match"]
+     */
+    private parseForeignKeys(foreignKeyList: any[][]): ForeignKeyStructure[] {
+        let foreignKeys: Map<number, ForeignKeyStructure> = new Map();
+        let rows = foreignKeyList.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+        for (let [id, , table, from, to] of rows) {
+            let foreignKey = foreignKeys.get(id);
+            if (foreignKey == null) {
+                foreignKey = { columns: [], referencedTable: table, referencedColumns: [] };
+                foreignKeys.set(id, foreignKey);
+            }
+            foreignKey.columns.push(from);
+            if (to != null) foreignKey.referencedColumns.push(to);
+        }
+        // SQLite lists the foreign keys in reverse order of their definition
+        return [...foreignKeys.values()].reverse();
     }
 
     static getDumpType(dump: Uint8Array): DatabaseDumpType {

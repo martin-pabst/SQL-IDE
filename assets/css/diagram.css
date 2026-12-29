@@ -1,0 +1,148 @@
+/* Database diagram (tab "DB (Graph)"). The colors --classdiagram-... are set by ThemeManager. */
+
+.jo_databaseDiagramTab {
+    overflow: hidden;
+}
+
+.jo_diagram-scrollpane {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    overflow: auto;
+    background-color: var(--classdiagram-background);
+}
+
+.jo_diagram-scrollpane:active {
+    cursor: move;
+}
+
+.jo_diagram-canvas {
+    position: absolute;
+    left: 0;
+    top: 0;
+    transform-origin: top left;
+}
+
+.jo_diagram-svg {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+}
+
+.jo_diagram-svg text {
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.jo_diagram-box {
+    cursor: pointer;
+    /* dragging a box with the finger must not scroll the diagram */
+    touch-action: none;
+}
+
+.jo_diagram-box.jo_dragging {
+    cursor: move;
+}
+
+.jo_diagram-box.jo_dragging>rect {
+    fill: var(--classdiagram-dragging-background) !important;
+}
+
+.jo_diagram-triangle {
+    visibility: hidden;
+    fill: var(--classdiagram-triangle);
+    stroke: transparent;
+    stroke-width: 6px;
+    pointer-events: all;
+    cursor: pointer;
+}
+
+.jo_diagram-box:hover .jo_diagram-triangle {
+    visibility: visible;
+}
+
+/* touch screens */
+@media (hover: none) {
+    .jo_diagram-triangle {
+        visibility: visible;
+    }
+}
+
+.jo_diagram-triangle:hover {
+    fill: var(--classdiagram-triangle-hover);
+}
+
+.jo_diagram-triangle:active {
+    fill: #ffb451;
+}
+
+.jo_diagram-line-hitarea {
+    pointer-events: stroke;
+}
+
+.jo_diagram-line:hover path:not(.jo_diagram-line-hitarea) {
+    stroke-width: 2.5px;
+}
+
+.jo_diagram-line-clickable {
+    cursor: pointer;
+}
+
+.jo_diagram-menubutton {
+    position: absolute;
+    z-index: 10;
+    left: 10px;
+    top: 10px;
+}
+
+.jo_zoomcontrol-outer {
+    position: absolute;
+    right: 20px;
+    bottom: 20px;
+    width: 20px;
+    height: 150px;
+    touch-action: none;
+}
+
+.jo_zoomcontrol-bar {
+    position: absolute;
+    height: 100%;
+    right: 7px;
+    width: 6px;
+    background-color: var(--speedcontrol-bar);
+}
+
+.jo_zoomcontrol-grip {
+    position: absolute;
+    cursor: pointer;
+    height: 8px;
+    top: 0px;
+    width: 20px;
+    left: 0px;
+    background-color: var(--speedcontrol-grip);
+}
+
+.jo_zoomcontrol-grip:hover {
+    background-color: var(--speedcontrol-grip-hover);
+}
+
+.jo_zoomcontrol-grip:active {
+    transform: scale(1.2);
+}
+
+.jo_zoomcontrol-display {
+    display: none;
+    position: absolute;
+    font-size: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    right: 30px;
+    padding: 5px;
+    white-space: nowrap;
+    color: var(--fontColorNormal);
+    background-color: var(--speedcontrol-display-background);
+    border: 1px solid var(--speedcontrol-display-border);
+}

@@ -151,6 +151,7 @@ export class MyCompletionItemProvider implements monaco.languages.CompletionItem
                 if (symbol.tableAlias != null) identifier = symbol.tableAlias;
                 if (identifier.toLowerCase() == textBeforeDot) {
                     for (let column of symbol.table.columns) {
+                        if (column.identifier == null) continue;    // e.g. count(*) without alias in a subquery
                         completionItems.push({
                             label: column.identifier,
                             detail: "Spalte " + column.identifier + " der Tabelle " + symbol.table.identifier,
@@ -228,8 +229,9 @@ export class MyCompletionItemProvider implements monaco.languages.CompletionItem
                 let withTable = columList.length > 1 && completionHint.hintColumnsOfTable == null;
                 for (let cs of columList) {
                     let text = cs.identifier;
-                    if (withTable && cs.identifier == cs.column.identifier.toLowerCase()) {
-                        text = (cs.tableAlias == null ? cs.column.table.identifier : cs.tableAlias) + "." + text;
+                    let tableName = cs.tableAlias ?? cs.column.table.identifier;    // null if subquery without alias
+                    if (withTable && tableName != null && cs.identifier == cs.column.identifier.toLowerCase()) {
+                        text = tableName + "." + text;
                     }
                     if (completionHint.hintColumnsOfTable == null || cs.column?.table?.identifier == completionHint.hintColumnsOfTable) {
                         let insertText = praefix + text + suffix;

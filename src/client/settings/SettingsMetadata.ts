@@ -285,6 +285,25 @@ export var AllSettingsMetadata: GroupOfSettingMetadata[] = [
     },
     {
         settingType: 'group',
+        name: SettingsMessages.DatabaseDiagramSettingsName,
+        description: SettingsMessages.DatabaseDiagramSettingsDescription,
+        settings: [
+            {
+                key: "databaseDiagram.background",
+                settingType: 'setting',
+                name: SettingsMessages.DatabaseDiagramBackgroundName,
+                description: SettingsMessages.DatabaseDiagramBackgroundDescription,
+                type: 'enumeration',
+                optionValues: ["transparent", "white"],
+                optionTexts: [
+                    SettingsMessages.DatabaseDiagramBackgroundTransparent,
+                    SettingsMessages.DatabaseDiagramBackgroundWhite
+                ],
+            },
+        ]
+    },
+    {
+        settingType: 'group',
         name: SettingsMessages.SchooladminSettingsName,
         description: SettingsMessages.SchooladminSettingsDescription,
         isSchooladminOnly: true, // This group is only for schooladmin users

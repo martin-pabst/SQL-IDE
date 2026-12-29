@@ -5,6 +5,7 @@ import { SemicolonAngel } from "../compiler/parser/SemicolonAngel.js";
 import { ActionManager } from "../main/gui/ActionManager.js";
 import { BottomDiv } from "../main/gui/BottomDiv.js";
 import { DatabaseExplorer } from "../main/gui/DatabaseExplorer.js";
+import type { SerializedDatabaseDiagram } from "../main/gui/diagrams/DatabaseDiagram.js";
 import { Editor } from "../main/gui/Editor.js";
 import { HistoryViewer } from "../main/gui/HistoryViewer.js";
 import { ProgramControlButtons } from "../main/gui/ProgramControlButtons.js";
@@ -16,7 +17,7 @@ import { MainBase } from "../main/MainBase.js";
 import { DatabaseImportExport } from "../../tools/DatabaseImportExport.js";
 import { DatabaseFetcher } from "../../tools/DatabaseLoader.js";
 import { DatabaseTool } from "../sqljs-worker/DatabaseTools.js";
-import { makeTabs, openContextMenu } from "../../tools/HtmlTools.js";
+import { openContextMenu } from "../../tools/HtmlTools.js";
 import { Workspace } from "../workspace/Workspace.js";
 import { EmbeddedIndexedDB } from "./EmbeddedIndexedDB.js";
 import { OnlineIDEAccessImpl } from "./EmbeddedInterface.js";
@@ -38,6 +39,8 @@ type JavaOnlineConfig = {
     withOutput?: boolean,
     withErrorList?: boolean,
     withBottomPanel?: boolean,
+    /** Tab "DB (Graph)", default: true */
+    withDatabaseDiagram?: boolean,
     id?: string,
     databaseURL?: string,
     enableFileAccess?: boolean,
@@ -97,6 +100,27 @@ export class MainEmbedded implements MainBase {
         return this.databaseExplorer;
     }
 
+    loadDatabaseDiagram(workspace: Workspace): SerializedDatabaseDiagram | undefined {
+        return this.databaseDiagramData;
+    }
+
+    saveDatabaseDiagram(workspace: Workspace, diagram: SerializedDatabaseDiagram): void {
+        this.databaseDiagramData = diagram;
+        if (this.config.id != null) this.indexedDB?.writeScript(this.getDatabaseDiagramKey(), JSON.stringify(diagram));
+    }
+
+    private readDatabaseDiagram() {
+        this.indexedDB.getScript(this.getDatabaseDiagramKey(), (json) => {
+            if (json == null) return;
+            this.databaseDiagramData = JSON.parse(json);
+            this.rightDiv.databaseDiagram?.onStoredLayoutLoaded();
+        });
+    }
+
+    private getDatabaseDiagramKey(): string {
+        return this.config.id + "-databaseDiagram";
+    }
+
     getResultsetPresenter(): ResultsetPresenter {
         return this.bottomDiv.resultsetPresenter;
     }
@@ -119,8 +143,6 @@ export class MainEmbedded implements MainBase {
     actionManager: ActionManager;
 
     compiler: Compiler;
-
-    $dbTreeDiv: JQuery<HTMLElement>;
 
     $debuggerDiv: JQuery<HTMLElement>;
 
@@ -158,6 +180,8 @@ export class MainEmbedded implements MainBase {
 
     writeQueryManager: WriteQueryManager;
 
+    databaseDiagramData: SerializedDatabaseDiagram | undefined;
+
     initialTemplateDump: Uint8Array;
     initialStatements: string[] = [];   // stays empty if there's no databaseURL
 
@@ -182,7 +206,7 @@ export class MainEmbedded implements MainBase {
         this.currentWorkspace = new Workspace("Embedded-Workspace", this, 0);
         this.initScripts();
 
-        this.databaseExplorer = new DatabaseExplorer(this, this.$dbTreeDiv);
+        this.databaseExplorer = new DatabaseExplorer(this, this.rightDiv.$dbTreeDiv);
         this.databaseTool = new DatabaseTool(this);
         if (this.config.databaseURL != null) {
             new DatabaseFetcher(this).load(this.config.databaseURL, this.getWaitOverlay()).then((loadableDb) => {
@@ -230,6 +254,7 @@ export class MainEmbedded implements MainBase {
                 if (this.config.id != null) {
                     this.writeQueryManager.indexedDBReady(this.indexedDB);
                     this.readScripts(() => { });
+                    this.readDatabaseDiagram();
                 }
 
             });
@@ -303,6 +328,7 @@ export class MainEmbedded implements MainBase {
         if (this.config.withOutput == null) this.config.withOutput = true;
         if (this.config.withErrorList == null) this.config.withErrorList = true;
         if (this.config.withBottomPanel == null) this.config.withBottomPanel = true;
+        if (this.config.withDatabaseDiagram == null) this.config.withDatabaseDiagram = true;
 
         if (!(this.config.withOutput || this.config.withFileList || this.config.withErrorList)) {
             this.config.withBottomPanel = false;
@@ -580,8 +606,7 @@ export class MainEmbedded implements MainBase {
         this.bottomDiv = new BottomDiv(this, $bottomDivInner, $div, this.config.withErrorList, true);
         this.bottomDiv.initGUI();
 
-        this.rightDiv = new RightDiv(this, this.$rightDivInner);
-        this.rightDiv.initGUI();
+        this.rightDiv = new RightDiv(this, this.$rightDivInner, this.config.withDatabaseDiagram);
 
         $centerDiv.append($editorDiv, $bottomDiv)
         $div.append($rightDiv);
@@ -902,26 +927,6 @@ export class MainEmbedded implements MainBase {
         let $rightDiv = jQuery('<div class="joe_rightDiv"></div>');
         this.$rightDivInner = jQuery('<div class="joe_rightDivInner"></div>');
         $rightDiv.append(this.$rightDivInner);
-
-
-        let $tabheadings = jQuery('<div class="jo_tabheadings"></div>');
-        $tabheadings.css('position', 'relative');
-        let $thRun = jQuery('<div class="jo_tabheading jo_active" data-target="jo_db_tree" style="line-height: 24px">DB (Baum)</div>');
-        // let $thVariables = jQuery('<div class="jo_tabheading jo_console-tab" data-target="jo_db_list" style="line-height: 24px">DB (Liste)</div>');
-        $tabheadings.append($thRun, //$thVariables
-        );
-        this.$rightDivInner.append($tabheadings);
-
-        let $tabs = jQuery('<div class="jo_tabs jo_scrollable"></div>');
-        // let $vd = jQuery('<div class="jo_tab jo_scrollable jo_editorFontSize jo_db_list">DB-Liste</div>');
-
-        this.$dbTreeDiv = jQuery(`<div class="jo_tab jo_scrollable jo_editorFontSize jo_active jo_db_tree">DB-Baum</div>`);
-
-        $tabs.append(this.$dbTreeDiv //, $vd
-        );
-        this.$rightDivInner.append($tabs);
-
-        makeTabs($rightDiv);
 
         return $rightDiv;
     }

@@ -12,6 +12,7 @@ import { RightDiv } from "./gui/RightDiv.js";
 import { WaitOverlay } from "./gui/WaitOverlay.js";
 import type { GUIFile } from '../compiler/parser/GUIFile.js';
 import type { Module } from '../compiler/parser/Module.js';
+import type { SerializedDatabaseDiagram } from './gui/diagrams/DatabaseDiagram.js';
 import type { SettingsStore } from '../settings/SettingsStore.js';
 
 export interface MainBase {
@@ -38,4 +39,8 @@ export interface MainBase {
     getHistoryViewer(): HistoryViewer;
 
     getSettings(): SettingsStore;
+
+    /** layout and options of the tab "DB (Graph)" */
+    loadDatabaseDiagram(workspace: Workspace): SerializedDatabaseDiagram | undefined;
+    saveDatabaseDiagram(workspace: Workspace, diagram: SerializedDatabaseDiagram): void;
 }

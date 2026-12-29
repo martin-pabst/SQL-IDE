@@ -51,6 +51,7 @@ export class DatabaseExplorer {
         }
 
         this.main.getBottomDiv()?.tableEditor?.onDatabaseChanged();
+        this.main.getRightDiv()?.databaseDiagram?.onDatabaseChanged();
     }
 
     renderTable(table: Table): JQuery<HTMLElement> {

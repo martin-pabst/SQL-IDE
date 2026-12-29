@@ -1,21 +1,25 @@
-import { makeTabs } from "../../../tools/HtmlTools.js";
+import { DOM } from "../../../tools/DOM.js";
+import { Tab, TabManager } from "../../../tools/TabManager.js";
 import { MainBase } from "../MainBase.js";
 import jQuery from "jquery";
+import { DatabaseDiagram } from "./diagrams/DatabaseDiagram.js";
+import { DatabaseDiagramMessages } from "./diagrams/DatabaseDiagramMessages.js";
+import { GuiMessages } from "./language/GuiMessages.js";
 
 export class RightDiv {
 
     isWholePage: boolean = false;
 
-    $tabs: JQuery<HTMLElement>;
-    $headings: JQuery<HTMLElement>;
+    tabManager: TabManager;
 
-    constructor(private main: MainBase, public $rightDiv: JQuery<HTMLElement>) {
+    /** DatabaseExplorer renders the tables in here */
+    $dbTreeDiv: JQuery<HTMLElement>;
 
-        this.$tabs = $rightDiv.find('.jo_tabs');
-        this.$headings = $rightDiv.find('.jo_tabheadings');
-        
-        let withClassDiagram = this.$headings.find('.jo_classDiagramTabHeading').length > 0;
-        let withObjectDiagram = this.$headings.find('.jo_objectDiagramTabHeading').length > 0;
+    databaseDiagram: DatabaseDiagram | undefined;
+
+    constructor(private main: MainBase, public $rightDiv: JQuery<HTMLElement>, withDatabaseDiagram: boolean = true) {
+
+        this.initTabs(withDatabaseDiagram);
 
         let that = this;
         let rightdiv_width: string = "100%";
@@ -49,10 +53,26 @@ export class RightDiv {
 
     }
 
-    initGUI() {
-        makeTabs(this.$rightDiv);
+    private initTabs(withDatabaseDiagram: boolean) {
+        this.tabManager = new TabManager(this.$rightDiv[0]);
+
+        let treeTab = new Tab('DatabaseTree', GuiMessages.DatabaseTree(), ["jo_editorFontSize"]);
+        this.$dbTreeDiv = jQuery(DOM.makeDiv(treeTab.bodyDiv, "jo_db_tree", "jo_scrollable"));
+        this.tabManager.addTab(treeTab);
+
+        if (withDatabaseDiagram) {
+            let diagramTab = new Tab('DatabaseDiagram', DatabaseDiagramMessages.TabHeading(), ["jo_databaseDiagramTab"]);
+            this.tabManager.addTab(diagramTab);
+            this.databaseDiagram = new DatabaseDiagram(diagramTab.bodyDiv, this.main);
+            diagramTab.onShow = () => this.databaseDiagram.onShow();
+            diagramTab.onHide = () => this.databaseDiagram.onHide();
+        }
+
+        // otherwise the tab headings would cover the button
+        let wholeWindowButton = this.$rightDiv.find('.jo_whole-window')[0];
+        if (wholeWindowButton) this.tabManager.insertIntoRightDiv(wholeWindowButton);
+
+        this.tabManager.setActive(treeTab);
     }
-
-
 
 }

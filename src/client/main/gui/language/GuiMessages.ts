@@ -19,4 +19,10 @@ export class GuiMessages {
         "fr": "Cette instruction est protégée et ne peut pas être annulée.",
     })
 
+    static DatabaseTree = () => lm({
+        "de": "DB (Baum)",
+        "en": "DB (tree)",
+        "fr": "BD (arborescence)",
+    })
+
 }

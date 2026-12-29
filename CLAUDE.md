@@ -18,7 +18,7 @@ npm run build-embedded # tsc + embedded only (vite.config-embedded.ts)
 npx tsc                # type check only (noEmit is set in tsconfig.json)
 ```
 
-- There is no linter and no general test suite. `node src/development/AlterTableTest.js` is a regression test for `alter table` and for `alter` as identifier. It runs lexer, parser, translation and sql.js in Node.js, without a browser.
+- There is no linter and no general test suite. `node src/development/AlterTableTest.js` is a regression test for `alter table` and for `alter` as identifier. It runs lexer, parser, translation and sql.js in Node.js, without a browser. `node src/development/GroupByTest.js` tests the check of selected columns against `group by` and subqueries in `from` in the same way.
 - Dev pages: `/` = full IDE (needs the backend running on :5500 to log in); `/embedded.html` = embedded demo (works standalone). `.vscode/launch.json` has Chrome debug configs for both.
 - `npm run deploy` (`src/development/ZipAndUpload.js`) uploads `dist/` to the production server over SSH using keys in the git-ignored `intern/` folder. Never run it unless explicitly asked.
 - `npm run build_tools` is stale: `tsconfig_development-tools.json` does not exist.

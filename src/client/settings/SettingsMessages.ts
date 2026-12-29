@@ -402,6 +402,42 @@ export class SettingsMessages {
         'fr': 'désactivé'
     });
 
+    static DatabaseDiagramSettingsName = () => lm({
+        'de': 'Datenbankdiagramm',
+        'en': 'Database Diagram',
+        'fr': 'Diagramme de base de données'
+    });
+
+    static DatabaseDiagramSettingsDescription = () => lm({
+        'de': 'Hier können Sie die Einstellungen für das Datenbankdiagramm (Tab "DB (Graph)") anpassen.',
+        'en': 'Here you can adjust the settings for the database diagram (tab "DB (graph)").',
+        'fr': 'Ici, vous pouvez ajuster les paramètres du diagramme de base de données (onglet "BD (graphe)").'
+    });
+
+    static DatabaseDiagramBackgroundName = () => lm({
+        'de': 'Hintergrund beim Exportieren als PNG-Datei',
+        'en': 'Background when exporting as PNG file',
+        'fr': 'Arrière-plan lors de l\'exportation en fichier PNG'
+    });
+
+    static DatabaseDiagramBackgroundDescription = () => lm({
+        'de': 'Legt fest, ob der Hintergrund des Datenbankdiagramms beim Exportieren als PNG-Datei durchsichtig oder weiß sein soll.',
+        'en': 'Determines whether the background of the database diagram should be transparent or white when exporting it as a PNG file.',
+        'fr': 'Détermine si l\'arrière-plan du diagramme de base de données doit être transparent ou blanc lors de l\'exportation en fichier PNG.'
+    });
+
+    static DatabaseDiagramBackgroundTransparent = () => lm({
+        'de': 'durchsichtig',
+        'en': 'transparent',
+        'fr': 'transparent'
+    });
+
+    static DatabaseDiagramBackgroundWhite = () => lm({
+        'de': 'weiß',
+        'en': 'white',
+        'fr': 'blanc'
+    });
+
     static CsvExportSettingsName = () => lm({
         'de': 'CSV-Export-Optionen',
         'en': 'CSV Export Options',

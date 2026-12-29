@@ -6,6 +6,7 @@ import { SemicolonAngel } from "../compiler/parser/SemicolonAngel.js";
 import { DatabaseTool } from "../sqljs-worker/DatabaseTools.js";
 import { checkIfMousePresent, findGetParameter, getCookieValue } from "../../tools/HtmlTools.js";
 import { Workspace } from "../workspace/Workspace.js";
+import type { SerializedDatabaseDiagram } from "./gui/diagrams/DatabaseDiagram.js";
 import { ActionManager } from "./gui/ActionManager.js";
 import { BottomDiv } from "./gui/BottomDiv.js";
 import { DatabaseExplorer } from "./gui/DatabaseExplorer.js";
@@ -112,7 +113,6 @@ export class Main implements MainBase {
 
 
         this.databaseTool = new DatabaseTool(this);
-        this.databaseExplorer = new DatabaseExplorer(this, jQuery(".jo_db_tree"));
 
         this.actionManager = new ActionManager(null, this);
         this.actionManager.init();
@@ -124,7 +124,7 @@ export class Main implements MainBase {
         sliders.initSliders();
 
         this.rightDiv = new RightDiv(this, jQuery('#rightdiv-inner'));
-        this.rightDiv.initGUI();
+        this.databaseExplorer = new DatabaseExplorer(this, this.rightDiv.$dbTreeDiv);
 
         this.checkStartupComplete();
 
@@ -360,6 +360,16 @@ export class Main implements MainBase {
 
     getDatabaseTool(): DatabaseTool {
         return this.databaseTool;
+    }
+
+    loadDatabaseDiagram(workspace: Workspace): SerializedDatabaseDiagram | undefined {
+        return workspace.settings.databaseDiagram;
+    }
+
+    saveDatabaseDiagram(workspace: Workspace, diagram: SerializedDatabaseDiagram): void {
+        workspace.settings.databaseDiagram = diagram;
+        // A teacher may rearrange the diagram of a student's workspace, but this doesn't change the student's diagram.
+        if (workspace.owner_id == this.user?.id && !workspace.readonly) workspace.saved = false;
     }
 
     getDatabaseExplorer(): DatabaseExplorer {
