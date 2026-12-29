@@ -44,7 +44,7 @@ export type ColumnStructure = {
 export type ForeignKeyStructure = {
     columns: string[];
     referencedTable: string;
-    referencedColumns: string[];    // empty if the foreign key references the primary key without naming its columns
+    referencedColumns: string[];    // empty if the referenced table is missing or has no primary key
 }
 
 export type TableStructure = {
@@ -53,6 +53,8 @@ export type TableStructure = {
     columns: ColumnStructure[];
     completeSQL: string;
     type: ("table" | "view");
+    /** names of the columns in the order of the primary key's definition */
+    primaryKey: string[];
     foreignKeys: ForeignKeyStructure[];
     indexes?: IndexDefinition[];    // without those SQLite creates automatically for unique constraints
 }
@@ -345,6 +347,7 @@ SELECT name, sql, tbl_name as indexed_table FROM sqlite_master WHERE type='index
                 size: 0,
                 completeSQL: tableSQL,
                 columns: [],
+                primaryKey: [],
                 foreignKeys: [],
                 type: types[i]
             }
@@ -364,6 +367,8 @@ SELECT name, sql, tbl_name as indexed_table FROM sqlite_master WHERE type='index
             index++;
 
             tableStructure.size = size;
+            // last column of pragma table_info: position within the primary key (beginning with 1) or 0
+            tableStructure.primaryKey = columnArray.filter(c => c[5] != 0).sort((a, b) => a[5] - b[5]).map(c => c[1]);
             tableStructure.foreignKeys = this.parseForeignKeys(foreignKeyList ?? []);
 
             columnArray.forEach(columnArray1 => {
@@ -417,12 +422,19 @@ SELECT name, sql, tbl_name as indexed_table FROM sqlite_master WHERE type='index
         }
 
         for (let ts of this.databaseStructure.tables) {
+            // "references p" without columns refers to the primary key of p
+            for (let fk of ts.foreignKeys) {
+                if (fk.referencedColumns.length > 0) continue;
+                fk.referencedColumns = tableNameToStructureMap.get(fk.referencedTable.toLocaleLowerCase())?.primaryKey.slice() ?? [];
+            }
+
             for (let cs of ts.columns) {
                 if (cs.referencesRawData != null) {
                     let table = tableNameToStructureMap.get(cs.referencesRawData[2]?.toLocaleLowerCase());
                     // SQlite doesn't remove foreign key references to columns of a dropped table
                     if (table == null) continue;
-                    let column = table.columns.find(c => c.name.toLocaleLowerCase() == cs.referencesRawData[4]?.toLocaleLowerCase());
+                    let columnName: string = cs.referencesRawData[4] ?? table.primaryKey[cs.referencesRawData[1]];
+                    let column = table.columns.find(c => c.name.toLocaleLowerCase() == columnName?.toLocaleLowerCase());
                     cs.references = column;
                 }
             }

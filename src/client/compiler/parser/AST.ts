@@ -20,7 +20,12 @@ export type ColumnNode = {
     position: TextPosition,
     term: TermNode,
     distinct: boolean,
-    alias?: string
+    alias?: string,
+
+    // only if type == column:
+    termBegin?: TextPosition,
+    termEnd?: TextPosition,             // trailing spaces are possible
+    nextTokenPosition?: TextPosition    // differs from termEnd if there's a comment after the term
 }
 
 export type OmittedStatementNode = {
@@ -103,10 +108,9 @@ export type UniqueConstraintInfo = {
 
 export type ForeignKeyInfo = {
     name?: string,      // constraint <name> foreign key...
-    column: string,
-    columnPosition?: TextPosition,
+    columns: NameWithPosition[],
     referencesTable: string,
-    referencesColumn: string,
+    referencesColumns: NameWithPosition[] | null,   // empty: the primary key is referenced; null: syntax error
     referencesPosition: TextPosition,
     onDelete?: string
     onUpdate?: string
@@ -288,6 +292,7 @@ export type MethodcallNode = {
     position: TextPosition,
     sqlType?: SQLType,
 
+    parametersPosition?: TextPosition,  // begin of the first parameter (after distinct)
     rightBracketPosition: TextPosition,
     identifier: string,
     operands: TermNode[],

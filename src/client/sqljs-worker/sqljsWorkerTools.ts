@@ -1,3 +1,4 @@
+import { registerTimeFunctions } from './TimeFunctions.js'
 /**
  * BEWARE: Identical function in sqljsWorker.ts!!
  */
@@ -156,6 +157,8 @@ export function createDb(SQL, buffer) {
     })
 
 
+
+    registerTimeFunctions(db);
 
     return db;
 }

@@ -18,8 +18,8 @@ const labelGap = 3;
 type LabelPosition = { rect: Rectangle, cost: number };
 
 /**
- * Renders the lines of the database diagram with their labels: cardinalities at both ends and the name of the link table
- * if it has no box. The labels are placed so that they don't cover boxes, lines and other labels, if possible.
+ * Renders the lines of the database diagram with their labels: cardinalities at both ends, the name of the link table
+ * if it has no box and the name of the foreign key if a table references itself. The labels are placed so that they don't cover boxes, lines and other labels, if possible.
  */
 export class DiagramLines {
 
@@ -27,7 +27,10 @@ export class DiagramLines {
     private obstacles: Rectangle[];
     private segments: Rectangle[] = [];
 
-    constructor(private parent: Element, boxes: Rectangle[], private routes: RelationRoute[], private black: boolean,
+    /** right border of the rightmost label */
+    labelsRight: number = 0;
+
+    constructor(private parent: Element, private size: { width: number, height: number }, boxes: Rectangle[], private routes: RelationRoute[], private black: boolean,
         private onLinkTableClicked: (relation: DiagramRelation) => void) {
 
         this.obstacles = boxes.slice();
@@ -52,10 +55,15 @@ export class DiagramLines {
         });
         this.routes.forEach((route, i) => {
             if (route.points.length < 2) return;
-            if (route.relation.type == "n:m" && !route.relation.withBox) {
-                this.renderName(groups[i], route.relation.linkTable.name, route.points, this.getColor(i));
-            }
+            let name = this.getName(route.relation);
+            if (name != null) this.renderName(groups[i], name, route.points, this.getColor(i));
         });
+    }
+
+    private getName(relation: DiagramRelation): string | undefined {
+        if (relation.type == "n:m") return relation.withBox ? undefined : relation.linkTable.name;
+        // the role of a table that references itself can't be seen from the tables' names
+        return relation.source == relation.dest ? relation.foreignKeyColumns.join(", ") : undefined;
     }
 
     private getColor(index: number): string {
@@ -142,11 +150,17 @@ export class DiagramLines {
             if (best != null && cost >= best.cost) continue;
             cost += 100 * this.obstacles.filter(o => rectanglesOverlap(o, position.rect)).length;
             cost += 20 * this.segments.filter(s => rectanglesOverlap(s, position.rect)).length;
+            let { left, top, width, height } = position.rect;
+            // The label would be cut off. That's worse than covering something.
+            if (left < 0 || top < 0 || top + height > this.size.height) cost += 10000;
+            // The diagram gets broader then, which should be avoided.
+            if (left + width > this.size.width) cost += 10;
             if (best == null || cost < best.cost) best = { rect: position.rect, cost: cost };
         }
         if (best == null) return;
 
         this.obstacles.push(best.rect);
+        this.labelsRight = Math.max(this.labelsRight, best.rect.left + best.rect.width);
         let element = createSvgText(text, group, best.rect.left, best.rect.top + 12, labelStyle, "start", color);
         // outline in the background's color, so that the label is readable even if it covers a line
         element.style.setProperty("stroke", DiagramColors.background);

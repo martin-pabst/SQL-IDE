@@ -2,13 +2,16 @@ import { DatabaseTool } from "../../sqljs-worker/DatabaseTools.js";
 import { isDate, isDateTime, isTime } from "../../../tools/StringTools.js";
 import { Error, ErrorLevel } from "../lexer/Lexer.js";
 import { TextPosition, TokenType, TokenTypeReadable } from "../lexer/Token.js";
-import { checkAlterTable } from "./AlterTableChecker.js";
-import { AlterTableNode, BinaryOpNode, ColumnNode, CreateTableNode, CreateViewNode, DeleteNode, DotNode, DropTableNode, GroupByNode, IdentifierNode, InsertNode, MethodcallNode, SelectNode, TableOrSubqueryNode, TermNode, UpdateNode } from "./AST.js";
+import { checkAlterTable, findTable } from "./AlterTableChecker.js";
+import { AlterTableNode, BinaryOpNode, ColumnNode, CreateTableNode, CreateViewNode, DeleteNode, DotNode, DropTableNode, ForeignKeyInfo, GroupByNode, IdentifierNode, InsertNode, MethodcallNode, SelectNode, TableOrSubqueryNode, TermNode, UpdateNode } from "./AST.js";
+import { CreateTableMessages } from "./CreateTableMessages.js";
 import { Module } from "./Module.js";
 import { isAggregateFunction, SQLMethodStore } from "./SQLMethods.js";
 import { Column, Table } from "./SQLTable.js";
+import { containsName, sameName } from "./SQLiteTableDefinition.js";
 import { SQLBaseType, SQLType } from "./SQLTypes.js";
 import { SymbolTable } from "./SymbolTable.js";
+import type { TimeSums } from "./TimeSumTranslator.js";
 import type { SettingsStore } from "../../settings/SettingsStore.js";
 
 
@@ -20,6 +23,7 @@ export class SymbolResolver {
     databaseTool: DatabaseTool;
     tables: Table[];
     settings: SettingsStore;
+    timeSums: TimeSums;     // of the current statement
 
     constructor(databaseTool: DatabaseTool, settings: SettingsStore) {
         this.databaseTool = databaseTool;
@@ -42,6 +46,9 @@ export class SymbolResolver {
 
             let astNode = statement.ast;
             if (astNode == null) continue;
+
+            this.timeSums = { calls: [], unnamedColumns: [] };
+            statement.timeSums = this.timeSums;
 
             switch (astNode.type) {
                 case TokenType.keywordSelect:
@@ -116,6 +123,14 @@ export class SymbolResolver {
         return st;
     }
 
+    /** Resolves a select statement inside of another statement. Its tables aren't visible outside of it. */
+    resolveSubquery(selectNode: SelectNode): Table {
+        let stackSize = this.symbolTableStack.length;
+        let table = this.resolveSelect(selectNode, []);
+        this.symbolTableStack.length = stackSize;
+        return table;
+    }
+
     resolveSelect(selectNode: SelectNode, resultTypes: SQLType[]): Table {
         let resultTable: Table = new Table(null);
 
@@ -128,6 +143,18 @@ export class SymbolResolver {
             let fromSymbolTable = new SymbolTable(this.getCurrentSymbolTable(), selectNode.fromStartPosition, selectNode.fromEndPosition);
             fromSymbolTable.extractDatabaseStructure(this.databaseTool.databaseStructure);
         }
+        if (selectNode.fromNode == null) {
+            selectNode.symbolTable.fromIsMissing = true;
+            // Code completion offers the columns of all tables. (They aren't stored in selectNode.symbolTable because
+            // identifiers which occur in several tables would be ambiguous.)
+            new SymbolTable(selectNode.symbolTable, selectNode.position, selectNode.fromStartPosition ?? selectNode.symbolTableEndPosition)
+                .extractDatabaseStructure(this.databaseTool.databaseStructure);
+        }
+
+        // The types of the terms in having and order by are needed to translate sums of time values. This has to be done
+        // before aliases are stored: aggregate functions refer to columns of the tables.
+        this.resolveTermWithoutErrors(selectNode.groupByNode?.having);
+        for (let orderByNode of selectNode.orderByNode ?? []) this.resolveTermWithoutErrors(orderByNode.column);
 
         // Column list
         for (let columnNode of selectNode.columnList) {
@@ -140,7 +167,10 @@ export class SymbolResolver {
                     }
                 }
             } else {
+                let timeSumsBefore = this.timeSums.calls.length;
                 this.resolveTerm(columnNode.term);
+                if (columnNode.alias == null && this.timeSums.calls.length > timeSumsBefore) this.timeSums.unnamedColumns.push(columnNode);
+
                 let c1: Column = new Column(columnNode.alias ?? this.getImplicitColumnName(columnNode.term), columnNode.term.sqlType, resultTable, false, true, null, false);
                 resultTable.columns.push(c1);
                 resultTypes.push(columnNode.term.sqlType);
@@ -150,7 +180,8 @@ export class SymbolResolver {
                         identifier: c1.identifier,
                         posOfDefinition: columnNode.term.position,
                         referencedOnPositions: [],
-                        column: c1
+                        column: c1,
+                        isColumnAlias: true
                     })
                 }
             }
@@ -356,30 +387,32 @@ export class SymbolResolver {
     }
 
     resolveDelete(node: DeleteNode) {
+        let table = this.resolveTableOfWriteStatement(node);
+        if (table != null) this.resolveTerm(node.whereNode);
+    }
+
+    /**
+     * Makes the columns of the given table visible inside of a delete or update statement. All other tables are only
+     * offered by the code completion at the position of the table identifier.
+     */
+    private resolveTableOfWriteStatement(node: DeleteNode | UpdateNode): Table | null {
         node.symbolTable = this.pushNewSymbolTable(node.position, node.endPosition);
-        node.symbolTable.extractDatabaseStructure(this.databaseTool.databaseStructure);
 
-        if (node.tableIdentifier == null) return;
+        let tablePosition = node.tableIdentifierPosition;
+        let tablesEnd = tablePosition == null ? node.endPosition
+            : { line: tablePosition.line, column: tablePosition.column + tablePosition.length, length: 0 };
+        new SymbolTable(node.symbolTable, node.position, tablesEnd).extractDatabaseStructure(this.databaseTool.databaseStructure);
 
-        let table = node.symbolTable.findTable(node.tableIdentifier);
-        if (table == null) this.pushError("Die Tabelle " + node.tableIdentifier + " ist nicht bekannt.", "error", node.tableIdentifierPosition);
+        if (node.tableIdentifier == null) return null;
 
-
-        // if(node.whereNodeBegin != null){
-        //     let symbolTable = this.pushNewSymbolTable(node.whereNodeBegin, node.whereNodeEnd);
-        //     symbolTable.storeTableSymbols(table);
-        // }
-
-
-        if (node.whereNode != null) {
-            let whereSymbolTable = this.pushNewSymbolTable(node.whereNodeBegin, node.whereNodeEnd);
-            if (table != null) whereSymbolTable.storeTableSymbols(table);
-            this.resolveTerm(node.whereNode);
-            this.symbolTableStack.pop();
+        let table = this.tables.find(t => t.identifier.toLowerCase() == node.tableIdentifier.toLowerCase());
+        if (table == null) {
+            this.pushError("Die Tabelle " + node.tableIdentifier + " ist nicht bekannt.", "error", node.tableIdentifierPosition);
+            return null;
         }
 
-
-
+        node.symbolTable.storeTableSymbols(table);
+        return table;
     }
 
 
@@ -397,49 +430,21 @@ export class SymbolResolver {
     }
 
     resolveUpdate(node: UpdateNode) {
-        node.symbolTable = this.pushNewSymbolTable(node.position, node.endPosition);
-        node.symbolTable.extractDatabaseStructure(this.databaseTool.databaseStructure);
+        let table = this.resolveTableOfWriteStatement(node);
+        if (table == null) return;
 
-        if (node.tableIdentifier == null) {
-            return;
+        for (let i = 0; i < node.columnIdentifiers.length; i++) {
+            let ci = node.columnIdentifiers[i];
+            if (ci == null) continue;
+
+            if (!table.columns.some(c => c.identifier == ci)) {
+                this.pushError(ci + " ist kein Bezeichner einer Spalte der Tabelle " + node.tableIdentifier + ".", "error", node.columnIdentifierPositions[i]);
+            }
+
+            this.resolveTerm(node.values[i]);
         }
 
-        let table = node.symbolTable.findTable(node.tableIdentifier);
-        if (table == null){
-            this.pushError("Die Tabelle " + node.tableIdentifier + " ist nicht bekannt.", "error", node.tableIdentifierPosition);
-        } else {
-            for (let i = 0; i < node.columnIdentifiers.length; i++) {
-                let ci = node.columnIdentifiers[i];
-                let ciPos = node.columnIdentifierPositions[i];
-                let value = node.values[i];
-    
-                if (ci == null) continue;
-                let column = table.columns.find(c => c.identifier == ci);
-    
-                if (column == null) {
-                    this.pushError(ci + " ist kein Bezeichner einer Spalte der Tabelle " + node.tableIdentifier + ".", "error", ciPos);
-                }
-    
-                if (value == null) continue;
-                let symbolTable = this.pushNewSymbolTable(node.valuePosBegin[i], node.valuePosEnd[i]);
-                symbolTable.storeTableSymbols(table);
-                this.resolveTerm(value);
-                this.symbolTableStack.pop();
-    
-            }
-    
-            if (node.whereNodeBegin != null) {
-                let symbolTable = this.pushNewSymbolTable(node.whereNodeBegin, node.whereNodeEnd);
-                symbolTable.storeTableSymbols(table);
-            }
-    
-            if (node.whereNode != null) {
-                this.resolveTerm(node.whereNode);
-            }
-        }
-
-        this.symbolTableStack.pop();
-
+        this.resolveTerm(node.whereNode);
     }
 
 
@@ -460,7 +465,7 @@ export class SymbolResolver {
             return {
                 identifier: c.identifier,
                 isNullable: false,
-                isPrimaryKey: c.isPrimary,
+                isPrimaryKey: c.isPrimary || containsName(createTableNode.combinedPrimaryKeyColumns, c.identifier),
                 isAutoIncrement: c.isAutoIncrement,
                 notNull: false,
                 references: null,
@@ -477,51 +482,62 @@ export class SymbolResolver {
                 this.pushError("Der Spaltenbezeichner " + columnNode.identifier + " darf in einer Tabelle nur ein einziges Mal verwendet werden", "error", columnNode.position);
             }
 
-            if (columnNode.foreignKeyInfo != null && columnNode.baseType != null) {
-                let fki = columnNode.foreignKeyInfo;
-                let tables = this.getCurrentSymbolTable().findTables(fki.referencesTable);
-                if (tables.length == 1) {
-                    let table = tables[0].table;
-                    let column = table.columns.find(c => c.identifier == fki.referencesColumn);
-                    if (column != null && column.type != null) {
-                        if (!column.isPrimaryKey) {
-                            this.pushError("Die referenzierte Spalte " + fki.referencesTable + "." + fki.referencesColumn + " ist kein Primärschlüssel.", "warning", columnNode.referencesPosition);
-                        }
-                        if (!column.type.canCastTo(columnNode.baseType)) {
-                            this.pushError("Der Datentyp " + columnNode.baseType.toString() + " der Spalte " + columnNode.identifier +
-                                " kann nicht in den Datentyp " + column.type.toString() + " der referenzierten Spalte " + table.identifier + "." +
-                                column.identifier + " umgewandelt werden.", "error", columnNode.referencesPosition);
-                        }
-                    }
-                }
-            }
-
+            if (columnNode.foreignKeyInfo != null) this.checkForeignKey(createTableNode, columnNode.foreignKeyInfo);
         }
 
-        for (let fki of createTableNode.foreignKeyInfoList) {
+        for (let fki of createTableNode.foreignKeyInfoList) this.checkForeignKey(createTableNode, fki);
 
-            let columnNode = createTableNode.columnList.find(cn => cn.identifier == fki.column);
-            if (columnNode == null) continue;
+    }
 
-            let tables = this.getCurrentSymbolTable().findTables(fki.referencesTable);
-            if (tables.length == 1) {
-                let table = tables[0].table;
-                let column = table.columns.find(c => c.identifier == fki.referencesColumn);
-                if (column != null && column.type != null) {
-                    if (!column.isPrimaryKey) {
-                        this.pushError("Die referenzierte Spalte " + fki.referencesTable + "." + fki.referencesColumn + " ist kein Primärschlüssel.", "warning", fki.referencesPosition);
-                    }
-                    if (!column.type.canCastTo(columnNode.baseType)) {
-                        this.pushError("Der Datentyp " + columnNode.baseType.toString() + " der Spalte " + columnNode.identifier +
-                            " kann nicht in den Datentyp " + column.type.toString() + " der referenzierten Spalte " + table.identifier + "." +
-                            column.identifier + " umgewandelt werden.", "error", fki.referencesPosition);
-                    }
-                }
+    private checkForeignKey(createTableNode: CreateTableNode, fki: ForeignKeyInfo) {
+        let tables = this.getCurrentSymbolTable().findTables(fki.referencesTable);
+        if (tables.length != 1) return;
+        let table = tables[0].table;
+
+        if (fki.referencesColumns == null) return;      // the parser has already reported an error
+        let referencedNames = fki.referencesColumns.map(c => c.name);
+        if (referencedNames.length == 0) {
+            referencedNames = this.getPrimaryKey(table, createTableNode);
+            if (referencedNames.length == 0) {
+                this.pushError(CreateTableMessages.ReferencedTableHasNoPrimaryKey(table.identifier), "error", fki.referencesPosition);
+                return;
             }
-
+            if (referencedNames.length != fki.columns.length) {
+                this.pushError(CreateTableMessages.PrimaryKeyColumnCount(table.identifier, referencedNames, fki.columns.length), "error", fki.referencesPosition);
+                return;
+            }
         }
 
+        let referencedColumns = referencedNames.map(name => table.columns.find(c => sameName(c.identifier, name)));
+        if (referencedColumns.some(c => c?.type == null)) return;
 
+        if (referencedColumns.length == 1) {
+            if (!referencedColumns[0].isPrimaryKey) {
+                this.pushError("Die referenzierte Spalte " + fki.referencesTable + "." + referencedNames[0] + " ist kein Primärschlüssel.", "warning", fki.referencesPosition);
+            }
+        } else if (table.columns.some(c => !c.isPrimaryKey == referencedColumns.includes(c))) {
+            this.pushError(CreateTableMessages.ReferencedColumnsNotPrimaryKey(table.identifier, referencedColumns.map(c => c.identifier)), "warning", fki.referencesPosition);
+        }
+
+        fki.columns.forEach((fkColumn, i) => {
+            let columnNode = createTableNode.columnList.find(cn => sameName(cn.identifier, fkColumn.name));
+            let column = referencedColumns[i];
+            if (columnNode?.baseType == null || column == null) return;
+            if (!column.type.canCastTo(columnNode.baseType)) {
+                this.pushError("Der Datentyp " + columnNode.baseType.toString() + " der Spalte " + columnNode.identifier +
+                    " kann nicht in den Datentyp " + column.type.toString() + " der referenzierten Spalte " + table.identifier + "." +
+                    column.identifier + " umgewandelt werden.", "error", fki.referencesPosition);
+            }
+        });
+    }
+
+    /** Names of the columns in the order of the primary key's definition. The table may be the one which is just being created. */
+    private getPrimaryKey(table: Table, createTableNode: CreateTableNode): string[] {
+        if (!sameName(table.identifier, createTableNode.identifier)) {
+            return findTable(this.databaseTool.databaseStructure, table.identifier)?.primaryKey ?? [];
+        }
+        if (createTableNode.combinedPrimaryKeyColumns.length > 0) return createTableNode.combinedPrimaryKeyColumns;
+        return createTableNode.columnList.filter(c => c.isPrimary).map(c => c.identifier);
     }
 
     resolveTableOrSubQuery(tosNode: TableOrSubqueryNode, joinedTables: Table[]) {
@@ -548,11 +564,7 @@ export class SymbolResolver {
                 break;
 
             case TokenType.subquery:
-                let stackSize = this.symbolTableStack.length;
-                tosNode.table = this.resolveSelect(tosNode.query, []);
-                // Only the result columns of the subquery are visible outside, not its tables.
-                this.symbolTableStack.length = stackSize;
-
+                tosNode.table = this.resolveSubquery(tosNode.query);
                 joinedTables.push(tosNode.table);
                 if (tosNode.alias != null) tosNode.table.identifier = tosNode.alias;
                 this.storeTableIntoSymbolTable(tosNode.table, tosNode.position);
@@ -584,6 +596,12 @@ export class SymbolResolver {
                 referencedOnPositions: []
             });
         }
+    }
+
+    private resolveTermWithoutErrors(node: TermNode) {
+        let errorCount = this.errorList.length;
+        this.resolveTerm(node);
+        this.errorList.length = errorCount;
     }
 
     resolveTerm(node: TermNode): SQLType {
@@ -658,7 +676,7 @@ export class SymbolResolver {
                 return this.resolveDot(node);
                 break;
             case TokenType.keywordSelect:
-                let selectTable = this.resolveSelect(node, []);
+                let selectTable = this.resolveSubquery(node);
                 if (selectTable.columns.length != 1) {
                     this.pushError("Die Ergebnistabelle einer Unterabfrage an dieser Stelle muss genau eine Spalte besitzen.", "error", node.position);
                     return null;
@@ -686,6 +704,15 @@ export class SymbolResolver {
 
     resolveDot(node: DotNode): SQLType {
         let tableSymbols = this.getCurrentSymbolTable().findTables(node.identifierLeft.identifier);
+        if (tableSymbols.length == 0 && this.getCurrentSymbolTable().isInsideSelectWithoutFrom()) {
+            let column = this.tables.find(t => t.identifier.toLowerCase() == node.identifierLeft.identifier.toLowerCase())
+                ?.columns.find(c => c.identifier.toLowerCase() == node.identifierRight.identifier.toLowerCase());
+            if (column != null) {
+                node.columnIdentifier = column.identifier;
+                node.sqlType = column.type;
+                return column.type;
+            }
+        }
         if (tableSymbols.length == 0) {
             this.pushError("Die Tabelle " + node.identifierLeft.identifier + " kann nicht gefunden werden.", "error", node.identifierLeft.position);
             return null;
@@ -717,6 +744,16 @@ export class SymbolResolver {
 
     resolveIdentifier(node: IdentifierNode): SQLType {
         let symbols = this.getCurrentSymbolTable().findColumn(node.identifier);
+        if (symbols.length == 0 && this.getCurrentSymbolTable().isInsideSelectWithoutFrom()) {
+            let columns = this.tables.flatMap(t => t.columns).filter(c => c.identifier.toLowerCase() == node.identifier.toLowerCase());
+            if (columns.length > 0) {
+                node.columnIdentifier = columns[0].identifier;
+                // The type is unknown if columns of several tables have this identifier but different types.
+                let hasUniqueType = columns.every(c => c.type?.toString() == columns[0].type?.toString());
+                node.sqlType = hasUniqueType ? columns[0].type : null;
+                return node.sqlType;
+            }
+        }
         if (symbols.length == 0) {
             this.pushError("Der Bezeichner " + node.identifier + " ist an dieser Stelle nicht bekannt.", "error", node.position);
             return null;
@@ -742,6 +779,7 @@ export class SymbolResolver {
                 this.pushError("Die Methode concat benötigt mindestens einen Parameter.", "error", node.position);
                 return null;
             }
+            for (let operand of node.operands) this.resolveTermWithoutErrors(operand);     // operands may have any type
             let method = methods[0];
             node.sqlType = method.returnType;
 
@@ -753,8 +791,10 @@ export class SymbolResolver {
             }
             if (node.operands.length == 1 && node.operands[0].type == TokenType.allColumns) {
                 methods = methods.filter(m => m.acceptsStarParameter);
-                node.sqlType = methods[0].returnType;
-                return node.sqlType;
+                if (methods.length > 0) {
+                    node.sqlType = methods[0].returnType;
+                    return node.sqlType;
+                }
             }
 
             if (methods.length == 0) {
@@ -762,20 +802,26 @@ export class SymbolResolver {
                 return null;
             }
 
-            for (let operand of node.operands) {
-                if (this.resolveTerm(operand) == null) {
-                    node.sqlType = methods[0].returnType;
-                    return node.sqlType;
-                }
+            let operandTypes = node.operands.map(operand => this.resolveTerm(operand));
+            if (operandTypes.some(type => type == null)) {
+                node.sqlType = methods[0].returnType;
+                return node.sqlType;
+            }
+
+            // SQLite can't add time values, see TimeSumTranslator
+            if (node.identifier.toLowerCase() == "sum" && operandTypes[0].getBaseTypeName() == "time") {
+                this.timeSums.calls.push(node);
+                node.sqlType = operandTypes[0];
+                return node.sqlType;
             }
 
             for (let method of methods) {
                 let found = true;
                 for (let i = 0; i < method.parameters.length; i++) {
                     let methodParameter = method.parameters[i];
-                    let operand = node.operands[i];
-                    if(operand == null) continue
-                    if (!operand.sqlType.canCastTo(methodParameter.type)) {
+                    let operandType = operandTypes[i];
+                    if(operandType == null) continue
+                    if (!operandType.canCastTo(methodParameter.type)) {
                         found = false;
                         break;
                     }
@@ -804,12 +850,13 @@ export class SymbolResolver {
         if (leftType != null) {
             if (node.secondOperand.type == TokenType.keywordSelect) {
                 let selectNode = node.secondOperand;
-                if (selectNode.columnList.length != 1) {
+                let resultColumns = this.resolveSubquery(selectNode).columns;
+                // There are no columns if * refers to an unknown table. This error is already reported.
+                if (resultColumns.length > 1) {
                     this.pushError("Wenn rechts vom Operator '" + operatorString + "' eine Unterabfrage steht, muss die Ergebnistabelle dieser Unterabfrage genau eine Spalte haben.", "error", selectNode.position);
                 }
-                this.resolveSelect(selectNode, []);
-                let pType = selectNode.columnList[0].term.sqlType;
-                if (!pType.canCastTo(leftType)) {
+                let pType = resultColumns[0]?.type;     // null if the column is unknown
+                if (pType != null && !pType.canCastTo(leftType)) {
                     this.pushError("Der Datentyp der Ergebnisspalte der Unterabfrage ist " + pType.toString() + ". Dieser kann nicht in den Datentyp " + leftType.toString() + " umgewandelt werden.", "error", selectNode.position);
                 }
             } else if (node.secondOperand.type == TokenType.list) {
@@ -840,7 +887,7 @@ export class SymbolResolver {
     resolveInsert(astNode: InsertNode) {
 
         let table: Table = null;
-        let symbolTable = this.pushNewSymbolTable(astNode.position, astNode.endPosition);
+        let symbolTable = this.pushNewSymbolTable(astNode.position, astNode.select?.position ?? astNode.endPosition);
         if (astNode.table != null) {
             astNode.table.table = this.tables.find(t => t.identifier.toLowerCase() == astNode.table.identifier.toLocaleLowerCase());
             if (astNode.table.table == null) {
@@ -861,8 +908,8 @@ export class SymbolResolver {
             this.module.addCompletionHint(tableCompletionTo, astNode.valuesPosition == null ? astNode.endPosition : astNode.valuesPosition, true, false, ["values"]);
         }
 
-        let tableSymbolTable = this.pushNewSymbolTable(astNode.position, tableCompletionTo);
-        tableSymbolTable.extractDatabaseStructure(this.databaseTool.databaseStructure);
+        // only for code completion
+        new SymbolTable(symbolTable, astNode.position, tableCompletionTo).extractDatabaseStructure(this.databaseTool.databaseStructure);
 
         let columns: Column[] = [];
         // Parse column list
@@ -883,9 +930,17 @@ export class SymbolResolver {
             }
         }
 
+        let selectTable: Table = null;
+        if (astNode.select != null) {
+            // The select statement can't access the columns of the table into which the records are inserted.
+            this.symbolTableStack.pop();
+            selectTable = this.resolveSubquery(astNode.select);
+            this.symbolTableStack.push(symbolTable);
+        }
+
         if (columns.length > 0) {
             if (astNode.select != null) {
-                let table = this.resolveSelect(astNode.select, []);
+                let table = selectTable;
                 if (table?.columns != null) {
                     if (columns.length != table.columns.length) {
                         this.pushError("Die insert-Anweisung erwartet " + columns.length + " Werte je Datensatz, die select-Anweisung liefert aber " + table.columns.length + ".", "error", astNode.position);
@@ -951,8 +1006,6 @@ export class SymbolResolver {
 
             }
         }
-
-        this.symbolTableStack.pop();
 
     }
 

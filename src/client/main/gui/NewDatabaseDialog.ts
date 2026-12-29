@@ -98,8 +98,11 @@ export class NewDatabaseDialog {
             templatelist.forEach(tle => {
 
                 let $tle = jQuery('<div class="jo_templateListEntry"></div>')
-                $tle.append(jQuery(`<div class="jo_tle_firstline">${tle.name} <span class="jo_tle_ownername"> (von ${tle.ownerName})</span></div>`))
-                $tle.append(jQuery(`<div class="jo_tle_secondline">${tle.description}</div>`))
+                // name and description are texts of other users, so don't treat them as html
+                let $firstline = jQuery('<div class="jo_tle_firstline"></div>').text(tle.name + " ");
+                if (tle.ownerName) $firstline.append(jQuery('<span class="jo_tle_ownername"></span>').text(` (von ${tle.ownerName})`));
+                $tle.append($firstline);
+                $tle.append(jQuery('<div class="jo_tle_secondline"></div>').text(tle.description));
                 $tle.data('templateId', tle.id);
                 $tle.data('name', tle.name);
 

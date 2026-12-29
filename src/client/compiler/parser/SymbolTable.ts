@@ -7,6 +7,7 @@ export type Symbol = {
     table?: Table;
     column?: Column;
     tableAlias?: string;
+    isColumnAlias?: boolean;    // select <term> as <identifier>
     posOfDefinition: TextPosition;
     referencedOnPositions: TextPosition[];
 }
@@ -17,6 +18,9 @@ export class SymbolTable {
     positionTo: TextPosition;
 
     childSymbolTables: SymbolTable[] = [];
+
+    /** true for a select statement without (complete) from clause: its columns may belong to any table */
+    fromIsMissing: boolean = false;
 
     private symbols: Map<string, Symbol[]> = new Map();
     symbolList: Symbol[] = [];
@@ -150,6 +154,8 @@ export class SymbolTable {
             let symbols = symbolTable.symbols.get(identifier.toLowerCase());
             if(symbols != null){
                 symbols = symbols.filter(s => s.column != null);
+                // columns of tables take precedence over aliases with the same name
+                if(symbols.some(s => !s.isColumnAlias)) symbols = symbols.filter(s => !s.isColumnAlias);
                 if(symbols.length > 0){
                     return symbols;
                 }
@@ -160,6 +166,11 @@ export class SymbolTable {
 
         return [];
 
+    }
+
+    /** Is this the symbol table of a select statement without from clause or is it inside of such a statement? */
+    isInsideSelectWithoutFrom(): boolean {
+        return this.fromIsMissing || (this.parent?.isInsideSelectWithoutFrom() ?? false);
     }
 
 }

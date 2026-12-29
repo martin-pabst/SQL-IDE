@@ -4,6 +4,7 @@ import { Parser, SQLStatement } from "../../compiler/parser/Parser.js";
 import { Table } from "../../compiler/parser/SQLTable.js";
 import { SQLType } from "../../compiler/parser/SQLTypes.js";
 import { quoteIdentifier, quoteReservedIdentifiers } from "../../compiler/parser/SQLQuoting.js";
+import { translateTimeSums } from "../../compiler/parser/TimeSumTranslator.js";
 import { StatementCleaner } from "../../compiler/parser/StatementCleaner.js";
 import { AlterTableTranslator, translateAlterTableError } from "../../compiler/parser/AlterTableTranslator.js";
 import { QueryResult } from "../../sqljs-worker/DatabaseTools.js";
@@ -418,7 +419,7 @@ export class ResultsetPresenter {
                     }
                     statement.sql += " limit 100000";
                 }
-                this.main.getDatabaseTool().executeQuery(quoteReservedIdentifiers(statement.sql),
+                this.main.getDatabaseTool().executeQuery(quoteReservedIdentifiers(translateTimeSums(statement)),
                     (results) => { this.presentResultsIntern(statement.sql, results, statement.resultTypes); callback1(); },
                     (error) => { errors.push({ statement: statement, message: error }); callback1(); });
             }
@@ -430,7 +431,15 @@ export class ResultsetPresenter {
                     (error) => { errors.push({ statement: statement, message: translateAlterTableError(error) }); callback1(); });
             }, (error: Error) => { errors.push({ statement: statement, message: error.message }); callback1(); });
         } else {
-            let sql = statement.isGenerated ? statement.sql : new StatementCleaner().clean(statement);
+            let sql: string;
+            try {
+                sql = statement.isGenerated ? statement.sql : new StatementCleaner().clean(statement);
+            } catch (error) {
+                // Statements with syntax errors may be incomplete. The other statements have to be executed nevertheless.
+                errors.push({ statement: statement, message: error.message });
+                callback1();
+                return;
+            }
             console.log(sql);
             this.main.getDatabaseTool().executeQuery(sql, (results) => { successfullyExecutedModifyingStatements.push(statement); callback1(); }, (error) => { errors.push({ statement: statement, message: error }); callback1(); });
         }

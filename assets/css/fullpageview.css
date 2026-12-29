@@ -1,0 +1,285 @@
+/* FullPageView.ts: view covering the whole page, looks like the library views of the Online-IDE */
+.joeCssFence {
+
+    .jo_fpv {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        z-index: 900;    /* below the wait overlay */
+        display: flex;
+        flex-direction: column;
+        background-color: var(--backgroundDark);
+        color: var(--fontColorNormal);
+        font-size: 10pt;
+        user-select: text;
+    }
+
+    .jo_fpv_heading {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 20px;
+        min-height: 60px;
+        padding: 10px 16px;
+        box-sizing: border-box;
+        background-color: var(--backgroundLight);
+        border-bottom: 1px solid var(--slider);
+    }
+
+    .jo_fpv_title {
+        color: var(--fontColorLight);
+        font-size: 16pt;
+    }
+
+    .jo_fpv_headingButtons {
+        display: flex;
+        gap: 8px;
+    }
+
+    .jo_fpv_body {
+        display: flex;
+        flex-direction: column;
+        flex: 1;
+        min-height: 0;
+        padding: 10px;
+        box-sizing: border-box;
+        gap: 10px;
+    }
+
+    .jo_fpv_message {
+        padding: 6px 10px;
+        border-radius: 6px;
+        background-color: var(--backgroundLight);
+    }
+
+    .jo_fpv_message.jo_fpv_error {
+        color: #ff8080;
+    }
+
+    &.jo_theme-light .jo_fpv_message.jo_fpv_error {
+        color: #c00000;
+    }
+
+    .jo_fpv_columns {
+        display: flex;
+        flex: 1;
+        min-height: 0;
+        gap: 10px;
+    }
+
+    .jo_fpv_left {
+        display: flex;
+        flex-direction: column;
+        width: 365px;
+        flex-shrink: 0;
+        padding: 8px;
+        box-sizing: border-box;
+        background-color: var(--backgroundLight);
+        border-radius: 6px;
+        gap: 6px;
+    }
+
+    .jo_fpv_right {
+        display: flex;
+        flex-direction: column;
+        flex: 1;
+        min-width: 0;
+        gap: 10px;
+        overflow-y: auto;
+    }
+
+    /* --------------------------------------------------------- list */
+    .jo_fpv_toggleBar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 5px;
+    }
+
+    .jo_fpv_toggleButton {
+        padding: 2px 7px;
+        border: 1px solid var(--slider);
+        border-radius: 3px;
+        background-color: var(--backgroundDark);
+        color: var(--fontColorNormal);
+        font: inherit;
+        cursor: pointer;
+    }
+
+    .jo_fpv_toggleButton.checked {
+        background-color: var(--treeview-selected-background, #114c74c0);
+        border-color: var(--treeview-focus-border, #66b6ecab);
+        color: var(--fontColorLight);
+    }
+
+    .jo_fpv_list {
+        display: flex;
+        flex-direction: column;
+        flex: 1;
+        min-height: 0;
+        overflow-y: auto;
+        gap: 3px;
+    }
+
+    .jo_fpv_listItem {
+        flex-shrink: 0;
+        padding: 5px 7px;
+        border: 1px solid transparent;
+        border-radius: 5px;
+        cursor: pointer;
+    }
+
+    .jo_fpv_listItem:hover {
+        background-color: var(--backgroundSelected);
+    }
+
+    .jo_fpv_listItem.active {
+        background-color: var(--treeview-selected-background, #114c74c0);
+        border-color: var(--treeview-focus-border, #66b6ecab);
+    }
+
+    .jo_fpv_listTitle, .jo_fpv_listMeta {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .jo_fpv_listTitle {
+        color: var(--fontColorLight);
+    }
+
+    .jo_fpv_listMeta {
+        font-size: 8.5pt;
+        opacity: 0.8;
+    }
+
+    .jo_fpv_hint {
+        padding: 6px;
+        opacity: 0.8;
+    }
+
+    /* --------------------------------------------------------- cards and controls */
+    .jo_fpv_card {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        flex-shrink: 0;
+        padding: 14px;
+        box-sizing: border-box;
+        background-color: var(--backgroundLight);
+        border: 1px solid var(--slider);
+        border-radius: 6px;
+    }
+
+    .jo_fpv_cardTitle {
+        color: var(--fontColorLight);
+        font-size: 11.5pt;
+        font-weight: bold;
+    }
+
+    .jo_fpv_label {
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+    }
+
+    .jo_fpv_value {
+        color: var(--fontColorLight);
+        line-height: 1.4;
+        overflow-wrap: anywhere;
+    }
+
+    .jo_fpv_input {
+        width: 100%;
+        padding: 6px 8px;
+        box-sizing: border-box;
+        color: var(--fontColorLight);
+        background-color: var(--backgroundDark);
+        border: 1px solid var(--slider);
+        border-radius: 4px;
+        font: inherit;
+        outline: none;
+        resize: vertical;
+    }
+
+    .jo_fpv_input:focus {
+        border-color: var(--treeview-focus-border, #66b6ecab);
+    }
+
+    .jo_fpv_cardButtons {
+        display: flex;
+        justify-content: flex-end;
+    }
+
+    .jo_fpv_button {
+        min-height: 30px;
+        padding: 5px 12px;
+        box-sizing: border-box;
+        border: 1px solid transparent;
+        border-radius: 6px;
+        font: inherit;
+        cursor: pointer;
+        white-space: nowrap;
+    }
+
+    .jo_fpv_button:hover {
+        filter: brightness(1.12);
+    }
+
+    .jo_fpv_button:active {
+        filter: brightness(0.92);
+    }
+
+    .jo_fpv_button_default {
+        color: var(--fontColorLight);
+        background-color: var(--backgroundHeading);
+        border-color: var(--slider);
+    }
+
+    .jo_fpv_button_primary {
+        color: white;
+        background-color: var(--speedcontrol-grip, #588555);
+    }
+
+    /* --------------------------------------------------------- modal question (FullPageView.confirm) */
+    .jo_fpv_modalBackdrop {
+        position: absolute;
+        inset: 0;
+        z-index: 20;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        box-sizing: border-box;
+        padding: 24px;
+        background: rgba(20, 20, 20, 0.7);
+    }
+
+    .jo_fpv_modal {
+        width: min(560px, 100%);
+        background-color: var(--backgroundLight);
+        border: 1px solid var(--slider);
+        border-radius: 8px;
+        box-shadow: 0 14px 48px rgba(0, 0, 0, 0.55);
+    }
+
+    .jo_fpv_modalHeader {
+        padding: 15px 18px 13px;
+        color: var(--fontColorLight);
+        font-size: 15pt;
+        border-bottom: 1px solid var(--slider);
+    }
+
+    .jo_fpv_modalText {
+        padding: 18px;
+        line-height: 1.4;
+        overflow-wrap: anywhere;
+    }
+
+    .jo_fpv_modalActions {
+        display: flex;
+        justify-content: flex-end;
+        gap: 8px;
+        padding: 12px 18px 16px;
+    }
+}

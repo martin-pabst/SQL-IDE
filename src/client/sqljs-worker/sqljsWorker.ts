@@ -1,3 +1,4 @@
+import { registerTimeFunctions } from './TimeFunctions.js'
 import { executeSQL } from './AtomicScript.js'
 import initSqlJs from 'sql.js/dist/sql-wasm'
 import wasmUrl from 'sql.js/dist/sql-wasm.wasm?url' // vite magic: get url as string, let vite track the dependency
@@ -269,6 +270,8 @@ function createDb(SQL, buffer) {
         }
         return -1;
     })
+
+    registerTimeFunctions(db);
 
     return db;
 }

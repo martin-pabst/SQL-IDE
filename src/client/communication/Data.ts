@@ -682,6 +682,34 @@ export type GetTemplateListResponse = {
     templateList: TemplateListEntry[]
 }
 
+// database whose properties as template the user may edit
+export type EditableTemplate = {
+    id: number,                 // id of the database
+    name: string,
+    description: string,
+    published_to: number,       // 0: none; 1: class; 2: school; 3: all
+    owner_id?: number,
+    owner_name: string,         // empty if the owner has been deleted
+    max_published_to: number,   // highest value the user may set
+    workspace_id?: number,      // only for own templates: workspace which uses the database
+    workspace_name?: string
+}
+
+export type GetEditableTemplatesResponse = BaseResponse & {
+    templates: EditableTemplate[]
+}
+
+export type UpdateTemplatePropertiesRequest = {
+    databaseId: number,
+    name: string,
+    description: string,
+    publishedTo: number
+}
+
+export type UpdateTemplatePropertiesResponse = BaseResponse & {
+    template: EditableTemplate
+}
+
 export type GetDatabaseSettingsRequest = {
     workspaceId: number
 }
@@ -699,6 +727,8 @@ export type GetDatabaseSettingsResponse = {
     publishedTo: number,
     owner: string,
     userIsOwner: boolean,
+    name: string,
+    description: string,
     error: string
 }
 
@@ -742,6 +772,7 @@ export type RollbackResponse = {
 
 export type UploadTemplateResponse = {
     success: boolean,
+    message?: string,
     newTemplateId?: number
 }
 

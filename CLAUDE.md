@@ -18,7 +18,7 @@ npm run build-embedded # tsc + embedded only (vite.config-embedded.ts)
 npx tsc                # type check only (noEmit is set in tsconfig.json)
 ```
 
-- There is no linter and no general test suite. `node src/development/AlterTableTest.js` is a regression test for `alter table` and for `alter` as identifier. It runs lexer, parser, translation and sql.js in Node.js, without a browser. `node src/development/GroupByTest.js` tests the check of selected columns against `group by` and subqueries in `from` in the same way.
+- There is no linter and no general test suite. `node src/development/AlterTableTest.js` is a regression test for `alter table` and for `alter` as identifier. It runs lexer, parser, translation and sql.js in Node.js, without a browser. `node src/development/GroupByTest.js` tests the check of selected columns against `group by`, subqueries, the visibility of columns and sums of time values in the same way.
 - Dev pages: `/` = full IDE (needs the backend running on :5500 to log in); `/embedded.html` = embedded demo (works standalone). `.vscode/launch.json` has Chrome debug configs for both.
 - `npm run deploy` (`src/development/ZipAndUpload.js`) uploads `dist/` to the production server over SSH using keys in the git-ignored `intern/` folder. Never run it unless explicitly asked.
 - `npm run build_tools` is stale: `tsconfig_development-tools.json` does not exist.
@@ -46,12 +46,15 @@ Ctrl+Enter → `ResultsetPresenter.executeSelectedStatements()`:
 - Only the **last** SELECT is actually executed. If it has no `LIMIT`, `limit 100000` is appended.
 - Modifying statements are rewritten by `StatementCleaner` (MySQL → SQLite-compatible CREATE TABLE, batched INSERTs) before execution. `MySqlImporter` uses the same cleaner.
 - `ALTER TABLE` is translated by `AlterTableTranslator`. What SQLite can't do itself becomes a script that rebuilds the table (`SQLiteTableDefinition` splits the CREATE TABLE text and keeps unchanged parts literally). Such scripts are stored as one statement. They start with `/*SQL-IDE:atomic ...*/` followed by the original statement as comment, and `executeSQL` in `AtomicScript.ts` runs them in a transaction with foreign keys off. The format must stay backwards compatible because stored scripts are replayed on every load. Details: `documentation/claude-tasks/alter_table.md`.
+- `sum(a)` with an operand of type `time` is rewritten to `sec_to_time(sum(time_to_sec(a)))` by `translateTimeSums` (`TimeSumTranslator.ts`), because SQLite stores times as text. `SymbolResolver` collects the calls. The two functions are registered in `TimeFunctions.ts` and occur in stored statements, so keep them.
 - `DatabaseTool` (`src/client/sqljs-worker/DatabaseTools.ts`) posts queries to the sql.js Web Worker (`sqljsWorker.ts`) and matches replies to callbacks by query id. When `window.jo_doc` is set (embedded in a cross-origin iframe, where workers are blocked), `WorkerSim` runs sql.js on the main thread instead.
 
 ### Database persistence model
 A database (`WDatabase`) is **a template binary dump plus an ordered list of modifying SQL statements plus a version number**. The live SQLite instance is always rebuilt with `DatabaseTool.initializeWorker(templateDump, statements)`.
 - **Full IDE:** templates are fetched from the server (zip/pako-compressed), cached via the browser Cache API (`CacheManager`), and replayed with the statements. After execution, successful modifying statements go to the server via `NetworkManager.AddDatabaseStatements`. If the server returns `statements_before` (someone else wrote concurrently), the client fetches all statements, resets, and replays from scratch. Rollback = asking the server to drop statements back to a version. `HistoryViewer` shows the write history.
 - **Embedded:** the template comes from `databaseURL`. `WriteQueryManager` records write statements, and `EmbeddedIndexedDB` persists them and the files in the browser's IndexedDB.
+
+**Templates** are databases with `published_to` > 0 (name and description are those of the database, the content is the dump uploaded last). "Datenbank → Vorlagen bearbeiten..." (`main/gui/templates/EditTemplatesDialog.ts`, a `FullPageView`) edits own templates, for school admins also those published to the whole school. Details: `documentation/claude-tasks/edit_templates.md`.
 
 ### Server communication (`src/client/communication/`)
 - `AjaxHelper.ajax`/`ajaxAsync` prefix `servlet/` and attach the CSRF token as the `x-token-pm` header. Responses may rotate the token.

@@ -1,6 +1,6 @@
 import type { DatabaseStructure, DatabaseTool, QueryResult, TableStructure } from "../../sqljs-worker/DatabaseTools.js";
 import { ForeignKeyError, makeAtomicScript, makeProbeScript, makeTranslatedStatement, TableChangedError } from "../../sqljs-worker/AtomicScript.js";
-import { checkAlterTable, droppableKinds, findConstraint, findTable, getColumnType, isIntegerType, isNameInUse } from "./AlterTableChecker.js";
+import { checkAlterTable, droppableKinds, findConstraint, findTable, getColumnType, getReferencedColumns, isIntegerType, isNameInUse } from "./AlterTableChecker.js";
 import { AlterTableMessages } from "./AlterTableMessages.js";
 import { AlterTableNode, CreateTableColumnNode } from "./AST.js";
 import { ColumnAttribute, ColumnClause, containsName, IndexDefinition, indexToSQL, isTypeCheck, NamedConstraint, sameName, SQLiteTableDefinition } from "./SQLiteTableDefinition.js";
@@ -320,25 +320,29 @@ export class AlterTableTranslator {
     }
 
     private async addForeignKey(fki: CreateTableColumnNode["foreignKeyInfo"]): Promise<string> {
-        let column = this.definition.getColumn(fki.column).name;
+        let columns = fki.columns.map(c => this.definition.getColumn(c.name).name);
         let referencedTable = findTable(this.structure, fki.referencesTable);
-        let referencedColumn = referencedTable.columns.find(c => sameName(c.name, fki.referencesColumn)).name;
+        let referencedColumns = getReferencedColumns(fki, referencedTable).map(name => referencedTable.columns.find(c => sameName(c.name, name)).name);
 
-        let c = quoteIdentifier(column);
-        let from = `from ${quoteIdentifier(this.table.name)} where ${c} is not null and ${c} not in ` +
-            `(select ${quoteIdentifier(referencedColumn)} from ${quoteIdentifier(referencedTable.name)} where ${quoteIdentifier(referencedColumn)} is not null)`;
+        let childColumns = columns.map(c => "child." + quoteIdentifier(c));
+        let from = `from ${quoteIdentifier(this.table.name)} as child where ${childColumns.map(c => c + " is not null").join(" and ")} and not exists ` +
+            `(select 1 from ${quoteIdentifier(referencedTable.name)} as parent where ` +
+            `${referencedColumns.map((c, i) => `parent.${quoteIdentifier(c)} = ${childColumns[i]}`).join(" and ")})`;
         let count = await this.queryNumber(`select count(*) ${from};`);
         if (count > 0) {
-            let examples = await this.queryExamples(`select distinct ${c} ${from} limit 3;`);
-            throw new Error(AlterTableMessages.OrphansExist(column, referencedTable.name + "." + referencedColumn, count, examples));
+            let examples = await this.queryExamples(`select distinct ${childColumns.join(", ")} ${from} limit 3;`);
+            throw new Error(columns.length == 1
+                ? AlterTableMessages.OrphansExist(columns[0], referencedTable.name + "." + referencedColumns[0], count, examples)
+                : AlterTableMessages.OrphanCombinationsExist(columns, `${referencedTable.name}(${referencedColumns.join(", ")})`, count, examples));
         }
 
         this.definition.constraints.push({
             kind: "foreign",
             name: fki.name ?? this.definition.getNextForeignKeyName(),
-            columns: [column],
+            columns: columns,
             text: new StatementCleaner().cleanForeignKeyInfo({
-                ...fki, name: undefined, column: column, referencesTable: referencedTable.name, referencesColumn: referencedColumn
+                ...fki, name: undefined, columns: columns.map(c => ({ name: c, position: null })),
+                referencesTable: referencedTable.name, referencesColumns: referencedColumns.map(c => ({ name: c, position: null }))
             })
         });
         return this.rebuildTable();

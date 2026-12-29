@@ -208,7 +208,8 @@ export class DatabaseDiagram implements TableBoxListener {
         this.adjustSize();
         this.updateLines();
 
-        // Positions which only result from the automatic layout needn't be stored: it always gives the same result.
+        // Positions which only result from the automatic layout needn't be stored: they are computed again next time, then
+        // for the current size of the visible area.
         if (newBoxes.length > 0 && this.hasStoredLayout) this.store();
     }
 
@@ -297,7 +298,12 @@ export class DatabaseDiagram implements TableBoxListener {
             }
         }
 
-        placeBoxes(nodes, edges, { margin: margin, gapX: boxGapX, gapY: boxGapY, raster: 1 });
+        let unit = DiagramUnit * this.zoomfactor;
+        placeBoxes(nodes, edges, {
+            margin: margin, gapX: boxGapX, gapY: boxGapY, raster: 1,
+            visibleWidth: Math.max(1, this.scrollpane.offsetWidth / unit),
+            visibleHeight: Math.max(1, this.scrollpane.offsetHeight / unit)
+        });
 
         for (let box of boxesToPlace) {
             let node = nodes[boxes.indexOf(box)];
@@ -397,9 +403,10 @@ export class DatabaseDiagram implements TableBoxListener {
         let boxes = [...this.boxes.values()];
         let relations = this.model.relations;
 
-        // while a box is dragged it may be beyond the left or top border
-        let offsetX = Math.max(0, ...boxes.map(box => margin - box.left));
-        let offsetY = Math.max(0, ...boxes.map(box => margin - box.top));
+        // While a box is dragged it may be beyond the left or top border. The routing grid begins one unit inside of the
+        // diagram, so that lines along its border aren't clipped.
+        let offsetX = Math.max(0, ...boxes.map(box => margin - box.left)) - 1;
+        let offsetY = Math.max(0, ...boxes.map(box => margin - box.top)) - 1;
         let rectangles = boxes.map(box => {
             let r = box.getRectangle();
             return { left: r.left + offsetX, top: r.top + offsetY, width: r.width, height: r.height };
@@ -453,9 +460,14 @@ export class DatabaseDiagram implements TableBoxListener {
         let boxRectangles: Rectangle[] = [...this.boxes.values()].map(box => ({
             left: box.left * DiagramUnit, top: box.top * DiagramUnit, width: box.width * DiagramUnit, height: box.height * DiagramUnit
         }));
-        new DiagramLines(this.linesGroup, boxRectangles, routes, this.blackLines, (relation) => {
+        this.canvas.style.minWidth = "";
+        let size = { width: this.canvas.offsetWidth, height: this.canvas.offsetHeight };
+        let lines = new DiagramLines(this.linesGroup, size, boxRectangles, routes, this.blackLines, (relation) => {
             if (relation.type == "n:m") this.main.getResultsetPresenter().showTable(relation.linkTable.table);
-        }).render();
+        });
+        lines.render();
+        // long labels may reach beyond the right border
+        if (lines.labelsRight > size.width) this.canvas.style.minWidth = Math.ceil(lines.labelsRight + DiagramUnit) + "px";
     }
 
     private route(input: RoutingInput): Promise<RoutingOutput> {

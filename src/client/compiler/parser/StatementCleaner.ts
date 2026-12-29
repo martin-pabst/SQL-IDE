@@ -1,6 +1,9 @@
 import { TokenType } from "../lexer/Token.js";
-import { ConstantNode, CreateTableColumnNode, CreateTableNode, ForeignKeyInfo, InsertNode } from "./AST.js";
+import { ConstantNode, CreateTableColumnNode, CreateTableNode, ForeignKeyInfo, InsertNode, NameWithPosition } from "./AST.js";
+import { CreateTableMessages } from "./CreateTableMessages.js";
 import { SQLStatement } from "./Parser.js";
+import { makeTranslatedStatement } from "../../sqljs-worker/AtomicScript.js";
+import { translateTimeSums } from "./TimeSumTranslator.js";
 import { quoteIdentifier, quoteReservedIdentifiers, stringToLiteral } from "./SQLQuoting.js";
 
 export class StatementCleaner {
@@ -25,7 +28,10 @@ export class StatementCleaner {
     }
 
     private cleanOtherStatement(statement: SQLStatement): string {
-        let sql = quoteReservedIdentifiers(statement.sql);
+        let translated = translateTimeSums(statement);
+        let sql = quoteReservedIdentifiers(translated);
+        // The write history shows the original statement.
+        if (translated != statement.sql) sql = makeTranslatedStatement(statement.sql, sql);
         if (sql != statement.sql) statement.sqlCleaned = sql;
         return sql;
     }
@@ -102,7 +108,7 @@ export class StatementCleaner {
     }
 
     cleanForeignKeyInfo(fki: ForeignKeyInfo): string {
-        let fkiString = this.constraintPraefix(fki.name) + `foreign key (${this.escapeIdentifier(fki.column)}) references ${this.escapeIdentifier(fki.referencesTable)}(${this.escapeIdentifier(fki.referencesColumn)})`;
+        let fkiString = this.constraintPraefix(fki.name) + `foreign key (${this.cleanColumnNames(fki.columns)}) ` + this.cleanReferences(fki);
         if (fki.onDelete) {
             fkiString += ` on delete ` + fki.onDelete;
         }
@@ -112,7 +118,21 @@ export class StatementCleaner {
         return fkiString;
     }
 
+    private cleanReferences(fki: ForeignKeyInfo): string {
+        if (!fki.referencesTable || fki.referencesColumns == null) return "references";     // syntax error, so SQLite shall report one, too
+        let references = "references " + this.escapeIdentifier(fki.referencesTable);
+        // without columns the primary key is referenced
+        return fki.referencesColumns.length == 0 ? references : references + `(${this.cleanColumnNames(fki.referencesColumns)})`;
+    }
+
+    private cleanColumnNames(columns: NameWithPosition[]): string {
+        return this.escapeIdentifiers(columns.map(c => c.name)).join(", ");
+    }
+
     cleanColumnDef(column: CreateTableColumnNode, combinedPrimaryKeyColumns: string[]): string {
+
+        // The parser has already reported an error, but statements with errors are executed, too.
+        if (column.baseType == null) throw new Error(CreateTableMessages.DatatypeMissing(column.identifier));
 
         let type = column.baseType.getSQLiteType();
         if (type == "int" && column.isAutoIncrement) {
@@ -140,9 +160,7 @@ export class StatementCleaner {
         }
         if (column.foreignKeyInfo != null) {
             let fki = column.foreignKeyInfo;
-            let c: string = fki.referencesColumn;
-            if (fki.referencesTable) c = this.escapeIdentifier(fki.referencesTable) + "(" + this.escapeIdentifier(c) + ")";
-            st += (fki.name ? " " + this.constraintPraefix(fki.name) : " ") + "references " + c;
+            st += " " + this.constraintPraefix(fki.name) + this.cleanReferences(fki);
             if(fki.onDelete){
                 st += " on delete " + fki.onDelete;
             }

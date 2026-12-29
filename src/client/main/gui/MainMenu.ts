@@ -13,6 +13,8 @@ import { SettingsGUI } from "../../settings/SettingsGUI.js";
 import { PasswordChanger } from "./UserMenu.js";
 import * as monaco from 'monaco-editor'
 import { GuiMessages } from "./language/GuiMessages.js";
+import { TemplateMessages } from "./language/TemplateMessages.js";
+import { EditTemplatesDialog } from "./templates/EditTemplatesDialog.js";
 
 
 declare var BUILD_DATE: string;
@@ -201,6 +203,7 @@ export class MainMenu {
                                         () => { alert('Der aktuelle Zustand der Datenbank wurde erfolgreich als Vorlage hochgeladen.') });
                                 }
                             },
+                            { identifier: TemplateMessages.editTemplates(), action: () => { new EditTemplatesDialog(this.main).open(); } },
 
                         ]
                     }

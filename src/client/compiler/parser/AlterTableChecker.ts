@@ -2,6 +2,7 @@ import type { DatabaseStructure, TableStructure } from "../../sqljs-worker/Datab
 import type { ErrorLevel } from "../lexer/Lexer.js";
 import { TextPosition } from "../lexer/Token.js";
 import { AlterTableMessages } from "./AlterTableMessages.js";
+import { CreateTableMessages } from "./CreateTableMessages.js";
 import { AlterTableNode, CreateTableColumnNode, ForeignKeyInfo, NameWithPosition } from "./AST.js";
 import { ColumnClause, ConstraintKind, containsName, getNamedConstraintsAndIndexes, NamedConstraint, sameName, sqlContainsIdentifier, SQLiteTableDefinition } from "./SQLiteTableDefinition.js";
 import { Column } from "./SQLTable.js";
@@ -38,22 +39,31 @@ export function isNameInUse(structure: DatabaseStructure, name: string): boolean
 
 /** Foreign keys which refer to the given column. */
 function getReferencingColumns(structure: DatabaseStructure, table: TableStructure, column: string): { table: TableStructure, column: string }[] {
-    let primaryKey = table.columns.filter(c => c.isPrimaryKey).map(c => c.name);
     let list: { table: TableStructure, column: string }[] = [];
     for (let t of structure.tables) {
-        for (let c of t.columns) {
-            // result of pragma foreign_key_list: id, seq, table, from, to, ...
-            let fk = c.referencesRawData;
-            if (fk == null || !sameName(fk[2], table.name)) continue;
-            if (fk[4] == null ? containsName(primaryKey, column) : sameName(fk[4], column)) list.push({ table: t, column: c.name });
+        for (let fk of t.foreignKeys) {
+            if (!sameName(fk.referencedTable, table.name)) continue;
+            fk.columns.forEach((c, i) => {
+                if (sameName(fk.referencedColumns[i], column)) list.push({ table: t, column: c });
+            });
         }
     }
     return list;
 }
 
-function isUnique(table: TableStructure, column: string, except?: NamedConstraint): boolean {
+/** "references p" without columns refers to the primary key of p. */
+export function getReferencedColumns(fki: ForeignKeyInfo, referencedTable: TableStructure): string[] {
+    return fki.referencesColumns.length == 0 ? referencedTable.primaryKey : fki.referencesColumns.map(c => c.name);
+}
+
+function sameColumns(columns1: string[], columns2: string[]): boolean {
+    return columns1.length == columns2.length && columns1.every(c => containsName(columns2, c));
+}
+
+/** Are the columns together a primary key or unique? As in SQLite a key which consists of only some of them doesn't count. */
+function isUnique(table: TableStructure, columns: string[], except?: NamedConstraint): boolean {
     return getNamedConstraintsAndIndexes(table).some(c => (c.kind == "primary" || c.kind == "unique")
-        && c.columns.length == 1 && sameName(c.columns[0], column)
+        && sameColumns(c.columns, columns)
         && !(except != null && c.kind == except.kind && c.name == except.name));
 }
 
@@ -119,24 +129,39 @@ export function checkAlterTable(node: AlterTableNode, structure: DatabaseStructu
         }
     }
 
-    let checkForeignKey = (fki: ForeignKeyInfo, type: SQLType | null) => {
+    /** @param types data types of the columns of the foreign key */
+    let checkForeignKey = (fki: ForeignKeyInfo, types: (SQLType | null)[]) => {
+        // the parser has already reported an error
+        if (fki.referencesColumns == null || fki.referencesColumns.length > 0 && fki.referencesColumns.length != fki.columns.length) return;
+
         let referencedTable = findTable(structure, fki.referencesTable);
         if (referencedTable == null || referencedTable.type == "view") {
             push(AlterTableMessages.TableUnknown(fki.referencesTable), fki.referencesPosition);
             return;
         }
-        let referencedType = getColumnType(referencedTable, fki.referencesColumn);
-        if (referencedType == null) {
-            push(AlterTableMessages.ColumnUnknown(referencedTable.name, fki.referencesColumn), fki.referencesPosition);
+        let referencedColumns = getReferencedColumns(fki, referencedTable);
+        if (referencedColumns.length == 0) {
+            push(CreateTableMessages.ReferencedTableHasNoPrimaryKey(referencedTable.name), fki.referencesPosition);
             return;
         }
-        if (!isUnique(referencedTable, fki.referencesColumn)) {
-            push(AlterTableMessages.ReferencedColumnNotUnique(referencedTable.name, fki.referencesColumn), fki.referencesPosition);
+        if (referencedColumns.length != fki.columns.length) {
+            push(CreateTableMessages.PrimaryKeyColumnCount(referencedTable.name, referencedColumns, fki.columns.length), fki.referencesPosition);
+            return;
         }
-        if (!typesMatch(type, referencedType)) {
-            push(AlterTableMessages.ForeignKeyTypesDontMatch(fki.column, type.toString(), referencedTable.name + "." + fki.referencesColumn,
-                referencedType.toString()), fki.referencesPosition);
+        let referencedTypes = referencedColumns.map(c => getColumnType(referencedTable, c));
+        let unknownColumn = referencedColumns.find((_, i) => referencedTypes[i] == null);
+        if (unknownColumn != null) {
+            push(AlterTableMessages.ColumnUnknown(referencedTable.name, unknownColumn), fki.referencesPosition);
+            return;
         }
+        if (!isUnique(referencedTable, referencedColumns)) {
+            push(AlterTableMessages.ReferencedColumnsNotUnique(referencedTable.name, referencedColumns), fki.referencesPosition);
+        }
+        fki.columns.forEach((column, i) => {
+            if (typesMatch(types[i], referencedTypes[i])) return;
+            push(AlterTableMessages.ForeignKeyTypesDontMatch(column.name, types[i].toString(), referencedTable.name + "." + referencedColumns[i],
+                referencedTypes[i].toString()), fki.referencesPosition);
+        });
     }
 
     /** if the type of an existing column changes */
@@ -165,18 +190,20 @@ export function checkAlterTable(node: AlterTableNode, structure: DatabaseStructu
         if (columnDef.isAutoIncrement && !(isIntegerType(columnDef.baseType) && (columnDef.isPrimary || isOnlyPrimaryKeyColumn(column)))) {
             push(AlterTableMessages.AutoincrementOnlyForPrimaryKey(column), columnDef.position);
         }
-        if (columnDef.foreignKeyInfo != null) checkForeignKey(columnDef.foreignKeyInfo, columnDef.baseType);
+        if (columnDef.foreignKeyInfo != null) checkForeignKey(columnDef.foreignKeyInfo, [columnDef.baseType]);
     }
 
     /** if a primary key or an unique constraint is dropped */
     let checkKeyInUse = (constraint: NamedConstraint, position: TextPosition) => {
         if (constraint.kind != "primary" && constraint.kind != "unique") return;
         let users: string[] = [];
-        for (let column of constraint.columns) {
-            if (isUnique(table, column, constraint)) continue;
-            for (let reference of getReferencingColumns(structure, table, column)) {
-                let user = reference.table.name + "." + reference.column;
-                if (users.indexOf(user) < 0) users.push(user);
+        if (!isUnique(table, constraint.columns, constraint)) {
+            for (let otherTable of structure.tables) {
+                for (let fk of otherTable.foreignKeys) {
+                    if (!sameName(fk.referencedTable, table.name)) continue;
+                    if (!sameColumns(fk.referencedColumns, constraint.columns)) continue;
+                    users.push(otherTable.name + (fk.columns.length == 1 ? "." + fk.columns[0] : `(${fk.columns.join(", ")})`));
+                }
             }
         }
         if (users.length > 0) push(AlterTableMessages.KeyInUse(users), position);
@@ -283,8 +310,8 @@ export function checkAlterTable(node: AlterTableNode, structure: DatabaseStructu
 
         case "addForeignKey": {
             let fki = action.foreignKeyInfo;
-            if (checkColumn({ name: fki.column, position: fki.columnPosition }) != null) {
-                checkForeignKey(fki, getColumnType(table, fki.column));
+            if (fki.columns.map(checkColumn).every(clause => clause != null)) {
+                checkForeignKey(fki, fki.columns.map(c => getColumnType(table, c.name)));
             }
             if (fki.name != null) checkNewConstraintName(fki.name);
             break;

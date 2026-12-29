@@ -144,6 +144,7 @@ export class DatabaseSettingsDialog {
                 if (database.published_to == 0 && published_to > 0) {
                     new TemplateUploader().uploadCurrentDatabase(this.workspace.id, this.main, null, "publishDatabaseAsTemplate");
                 }
+                database.name = newName;
                 database.published_to = published_to;
                 database.description = newDescription;
                 this.showMainWindow();
@@ -153,6 +154,13 @@ export class DatabaseSettingsDialog {
     setValues() {
         jQuery('.jo_databasename').val(this.workspace.database.name);
         this.main.networkManager.getDatabaseSettings(this.workspace.id, (response) => {
+
+            // these values may have been changed since the database was loaded, e.g. by the school admin
+            let database = this.workspace.database;
+            database.name = response.name ?? database.name;
+            database.description = response.description ?? database.description;
+            database.published_to = response.publishedTo;
+            jQuery('.jo_databasename').val(database.name);
 
             let ownerText: string = response.owner;
             if (!response.userIsOwner && response.secrets != null) ownerText += " (hat aber keinen mit der Datenbank verbundenen Workspace)";

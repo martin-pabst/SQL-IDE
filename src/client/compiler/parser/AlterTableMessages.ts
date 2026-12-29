@@ -183,10 +183,14 @@ export class AlterTableMessages {
         "fr": `Autoincrement n'est possible que si la colonne ${column} est entière et constitue à elle seule la clé primaire.`
     })
 
-    static ReferencedColumnNotUnique = (table: string, column: string) => lm({
-        "de": `Die referenzierte Spalte ${table}.${column} ist weder Primärschlüssel noch eindeutig (unique).`,
-        "en": `The referenced column ${table}.${column} is neither primary key nor unique.`,
-        "fr": `La colonne référencée ${table}.${column} n'est ni clé primaire ni unique.`
+    static ReferencedColumnsNotUnique = (table: string, columns: string[]) => columns.length == 1 ? lm({
+        "de": `Die referenzierte Spalte ${table}.${columns[0]} ist weder Primärschlüssel noch eindeutig (unique).`,
+        "en": `The referenced column ${table}.${columns[0]} is neither primary key nor unique.`,
+        "fr": `La colonne référencée ${table}.${columns[0]} n'est ni clé primaire ni unique.`
+    }) : lm({
+        "de": `Die referenzierten Spalten ${table}(${columns.join(", ")}) sind zusammen weder Primärschlüssel noch eindeutig (unique).`,
+        "en": `The referenced columns ${table}(${columns.join(", ")}) together are neither primary key nor unique.`,
+        "fr": `Les colonnes référencées ${table}(${columns.join(", ")}) ne forment ensemble ni une clé primaire ni une clé unique.`
     })
 
     static ForeignKeyTypesDontMatch = (column: string, type: string, referencedColumn: string, referencedType: string) => lm({
@@ -225,6 +229,12 @@ export class AlterTableMessages {
         "de": `Die Werte in ${columns.join(", ")} sind nicht eindeutig. Mehrfach vorhanden ist z.B. ${examples.join("; ")}`,
         "en": `The values in ${columns.join(", ")} are not unique. There are duplicates of e.g. ${examples.join("; ")}`,
         "fr": `Les valeurs de ${columns.join(", ")} ne sont pas uniques. Il existe des doublons, p. ex. ${examples.join("; ")}`
+    })
+
+    static OrphanCombinationsExist = (columns: string[], referenced: string, count: number, examples: string[]) => lm({
+        "de": `Der Fremdschlüssel kann nicht angelegt werden: ${count == 1 ? "Eine Wertekombination" : count + " Wertekombinationen"} der Spalten ${columns.join(", ")} ${count == 1 ? "kommt" : "kommen"} in ${referenced} nicht vor, z.B. ${examples.join("; ")}`,
+        "en": `The foreign key can't be created: ${count == 1 ? "One combination" : count + " combinations"} of values of columns ${columns.join(", ")} ${count == 1 ? "doesn't" : "don't"} exist in ${referenced}, e.g. ${examples.join("; ")}`,
+        "fr": `La clé étrangère ne peut pas être créée : ${count == 1 ? "une combinaison" : count + " combinaisons"} de valeurs des colonnes ${columns.join(", ")} ${count == 1 ? "n'existe" : "n'existent"} pas dans ${referenced}, p. ex. ${examples.join("; ")}`
     })
 
     static OrphansExist = (column: string, referenced: string, count: number, examples: string[]) => lm({

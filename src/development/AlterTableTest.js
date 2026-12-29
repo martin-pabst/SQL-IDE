@@ -54,6 +54,7 @@ class TestDatabase {
     storedStatements = [];
     lastErrors = [];
     lastInfos = [];
+    lastWarnings = [];
 
     constructor(template) {
         this.template = template;
@@ -88,6 +89,7 @@ class TestDatabase {
 
         this.lastErrors = module.errors.flat().filter(e => e.level == "error").map(e => e.text);
         this.lastInfos = module.errors.flat().filter(e => e.level == "info").map(e => e.text);
+        this.lastWarnings = module.errors.flat().filter(e => e.level == "warning").map(e => e.text);
         let firstError = null;
         this.result = null;
 
@@ -360,6 +362,128 @@ await fails("alter table person add index i_name (name);", "Es gibt schon");
 await succeeds("alter table person drop index i_name;", "select count(*) from sqlite_master where name = 'i_name'", [[0]]);
 await succeeds("alter table person rename index i_name to i_neu;", "select sql from sqlite_master where name = 'i_neu'", [['CREATE INDEX "i_neu" on "person"(name)']]);
 await fails("alter table person rename index xy to z;", "Vorhanden: i_name, i_two");
+
+// Foreign keys with several columns
+
+const parent = "create table p(x int, y varchar(5), z int, primary key(x, y), constraint u_yz unique(y, z));";
+const parentData = "insert into p values (1, 'a', 10), (1, 'b', 20), (2, 'a', 30);";
+const child = "create table c(id int primary key, a int, b varchar(5), d int);";
+const childWithKey = "create table c(id int primary key, a int, b varchar(5), constraint fk_c foreign key (a, b) references p(x, y) on delete cascade on update set null);";
+const foreignKeysOf = (table) => `select "from", "to", on_delete, on_update from pragma_foreign_key_list('${table}') order by id, seq`;
+
+await succeeds(childWithKey, foreignKeysOf("c"), [["a", "x", "CASCADE", "SET NULL"], ["b", "y", "CASCADE", "SET NULL"]], [parent, parentData]);
+await succeeds("insert into c values (1, 1, 'b'), (2, 7, null);", "select count(*) from c", [[2]], [parent, parentData, childWithKey]);
+await fails("insert into c values (1, 2, 'b');", "FOREIGN KEY constraint failed", [parent, parentData, childWithKey]);
+await succeeds("create table person2(vn varchar(5), nn varchar(5), chef_vn varchar(5), chef_nn varchar(5), primary key(vn, nn), foreign key(chef_vn, chef_nn) references person2(vn, nn));",
+    foreignKeysOf("person2"), [["chef_vn", "vn", "NO ACTION", "NO ACTION"], ["chef_nn", "nn", "NO ACTION", "NO ACTION"]]);
+await fails("create table c(a int, b int, foreign key (a, b) references p(x));", "", [parent]);
+await fails("create table c(a int, foreign key (a) references p(x, y));", "", [parent]);
+await fails("create table c(a int references p(x, y));", "", [parent]);
+await succeeds("alter table c add constraint fk foreign key (A, b) references P(x, Y) on delete cascade;", foreignKeysOf("c"), [["a", "x", "CASCADE", "NO ACTION"], ["b", "y", "CASCADE", "NO ACTION"]],
+    [parent, parentData, child, "insert into c values (1, 1, 'b', 1), (2, 7, null, 1), (3, null, 'q', 1);"]);
+await succeeds("alter table c add foreign key (b, d) references p(y, z);", foreignKeysOf("c"), [["b", "y", "NO ACTION", "NO ACTION"], ["d", "z", "NO ACTION", "NO ACTION"]], [parent, parentData, child]);
+await fails("alter table c add foreign key (a, b) references p(x, y);", "2 Wertekombinationen der Spalten a, b kommen in p(x, y) nicht vor, z.B. 2, 'b'; 7, 'a'",
+    [parent, parentData, child, "insert into c values (1, 2, 'b', 1), (2, 7, 'a', 1), (3, 1, 'a', 1);"]);
+await fails("alter table c add foreign key (a, b) references p(x, z);", "p(x, z) sind zusammen weder", [parent, child]);
+await fails("alter table c add foreign key (a) references p(x);", "p.x ist weder", [parent, child]);
+await fails("alter table c add foreign key (a, b) references p(x);", "hier: 2 und 1", [parent, child]);
+await fails("alter table c add foreign key (a, q) references p(x, y);", "keine Spalte mit dem Bezeichner q", [parent, child]);
+await fails("alter table c add foreign key (a, b) references p(x, q);", "keine Spalte mit dem Bezeichner q", [parent, child]);
+await fails("alter table p drop primary key;", "c(a, b)", [parent, childWithKey]);
+await fails("alter table p drop column y;", "Fremdschlüssel der Tabelle c", [parent, childWithKey]);
+await fails("alter table c drop column b;", "Fremdschlüssel fk_c", [parent, childWithKey]);
+await succeeds("alter table p drop constraint u_yz;", "select count(*) from pragma_index_list('p')", [[1]], [parent, parentData, childWithKey]);
+await succeeds("alter table c drop foreign key fk_c;", foreignKeysOf("c"), [], [parent, childWithKey]);
+await succeeds("alter table c modify a bigint;", foreignKeysOf("c"), [["a", "x", "CASCADE", "SET NULL"], ["b", "y", "CASCADE", "SET NULL"]], [parent, parentData, childWithKey]);
+await succeeds("alter table p rename column y to y2;", foreignKeysOf("c"), [["a", "x", "CASCADE", "SET NULL"], ["b", "y2", "CASCADE", "SET NULL"]], [parent, parentData, childWithKey]);
+// both foreign keys use column b
+await fails("alter table klasse2 drop column n;", "Fremdschlüssel der Tabelle c", [parent, "create table klasse2(n varchar(5) primary key, m int);",
+    "create table c(a int, b varchar(5), foreign key (a, b) references p(x, y), foreign key (b) references klasse2(n));"]);
+
+{
+    let database = await makeDatabase([parent]);
+    let error = await database.run("create table c(a int, b int, foreign key (a, ) references p(x, y));");
+    check("column of foreign key missing", error?.includes("Bezeichner der Fremdschlüsselspalte"), error);
+}
+{
+    // hints of the compiler
+    let warnings = async (sql) => {
+        let database = await makeDatabase([parent]);
+        await database.run(sql);
+        return database.lastWarnings.join("|");
+    }
+    let warning = await warnings("create table c(a int, b varchar(5), foreign key (a, b) references p(x, y));");
+    check("reference to combined primary key", warning == "", warning);
+    warning = await warnings("create table c(a int, b varchar(5), d int, foreign key (b, d) references p(y, z));");
+    check("reference to unique columns", warning.includes("p(y, z) sind zusammen nicht der Primärschlüssel"), warning);
+    warning = await warnings("create table c(a int, b int, primary key (a), foreign key (b) references c(a));");
+    check("reference to primary key of the same table", warning == "", warning);
+}
+
+// References without columns refer to the primary key
+
+const swapped = "create table s(x int, y varchar(5), primary key(y, x));";
+const structureOf = async (database) => { await new Promise(resolve => database.databaseTool.retrieveDatabaseStructure(resolve)); return database.databaseTool.databaseStructure.tables; };
+
+await succeeds("create table c(id int primary key, k int references klasse on delete cascade, m int not null);", foreignKeysOf("c"), [["k", null, "CASCADE", "NO ACTION"]]);
+await succeeds("create table c(id int primary key, k int, foreign key (k) references klasse);", foreignKeysOf("c"), [["k", null, "NO ACTION", "NO ACTION"]]);
+await succeeds("create table c(a int, b varchar(5), foreign key (a, b) references p on update cascade);", foreignKeysOf("c"), [["a", null, "NO ACTION", "CASCADE"], ["b", null, "NO ACTION", "CASCADE"]], [parent]);
+await succeeds("create table c(id int primary key, vor int references c);", foreignKeysOf("c"), [["vor", null, "NO ACTION", "NO ACTION"]]);
+await succeeds("create table c(b varchar(5), a int, foreign key (b, a) references s);", "select count(*) from pragma_foreign_key_list('c')", [[2]], [swapped]);
+await fails("insert into c values (1, 77);", "FOREIGN KEY constraint failed", ["create table c(id int primary key, k int references klasse);"]);
+await succeeds("insert into c values (1, 2), (2, null);", "select count(*) from c", [[2]], ["create table c(id int primary key, k int references klasse);"]);
+await succeeds("alter table note add foreign key (id) references klasse;", foreignKeysOf("note") + " limit 1", [["id", "id", "NO ACTION", "NO ACTION"]]);
+await succeeds("alter table person add k2 int references klasse;", "select count(*) from pragma_foreign_key_list('person')", [[2]]);
+await fails("alter table note add foreign key (wert) references klasse;", "kommen in klasse.id nicht vor");
+await fails("alter table c add foreign key (a, b) references p;", "2 Wertekombinationen", [parent, parentData, child, "insert into c values (1, 2, 'b', 1), (2, 7, 'a', 1);"]);
+await fails("alter table c add foreign key (a) references p;", "p(x, y) hat 2 Spalten", [parent, child]);
+await fails("alter table note add foreign key (wert) references o;", "o hat keinen Primärschlüssel", ["create table o(a int);"]);
+await fails("alter table note add foreign key (wert) references klasse(;", "referenzierten Spalte wird erwartet");
+await fails("create table c(k int references klasse(, m int);", "");
+await fails("alter table p drop primary key;", "c(a, b)", [parent, "create table c(a int, b varchar(5), foreign key (a, b) references p);"]);
+await fails("alter table p drop column y;", "Fremdschlüssel der Tabelle c", [parent, "create table c(a int, b varchar(5), foreign key (a, b) references p);"]);
+await fails("alter table kurs modify id date;", "c.k", ["create table kurs(id int primary key);", "create table c(k int references kurs);"]);
+await succeeds("alter table c modify m bigint;", foreignKeysOf("c"), [["k", null, "NO ACTION", "NO ACTION"]], ["create table c(k int references klasse, m int);"]);
+{
+    let messages = async (sql) => {
+        let database = await makeDatabase([parent, swapped, "create table o(a int);"]);
+        await database.run(sql);
+        return database.lastErrors.concat(database.lastWarnings).join("|");
+    }
+    for (let [sql, expected] of [
+        ["create table c(k int references klasse);", ""],
+        ["create table c(k int references klasse, m int, foreign key (m) references note on delete set null);", ""],
+        ["create table c(b varchar(5), a int, foreign key (b, a) references s);", ""],
+        ["create table c(vn varchar(5), nn varchar(5), a varchar(5), b varchar(5), primary key(vn, nn), foreign key (a, b) references c);", ""],
+        ["create table c(a int references o);", "o hat keinen Primärschlüssel"],
+        ["create table c(a int references c);", "c hat keinen Primärschlüssel"],
+        ["create table c(a int references p);", "p(x, y) hat 2 Spalten, der Fremdschlüssel aber 1"],
+        ["create table c(a int, b int, foreign key (a, b) references klasse);", "klasse(id) hat 1 Spalte, der Fremdschlüssel aber 2"],
+        ["create table c(k date references klasse);", "umgewandelt"]
+    ]) {
+        let actual = await messages(sql);
+        check(sql, expected == "" ? actual == "" : actual.includes(expected), actual);
+    }
+
+    let database = await makeDatabase([swapped]);
+    await database.run("create table c(b varchar(5), a int, k int references klasse, foreign key (b, a) references s);");
+    let table = (await structureOf(database)).find(t => t.name == "c");
+    let references = table.columns.map(c => c.references?.table.name + "." + c.references?.name).join(" ");
+    check("references of the columns", references == "s.y s.x klasse.id", references);
+    check("foreign keys", JSON.stringify(table.foreignKeys.map(fk => fk.referencedColumns).sort()) == '[["id"],["y","x"]]', JSON.stringify(table.foreignKeys));
+}
+
+// Datatype missing or unknown
+
+await fails("create table c(a int, b foo);", "Datentyp der Spalte b fehlt");
+await fails("create table c(a int, b);", "Datentyp der Spalte b fehlt");
+await fails("create table c(a int, b foo, foreign key (b) references klasse(id));", "Datentyp der Spalte b fehlt");
+await fails("alter table person add b foo;", "Datentyp");
+{
+    let database = await makeDatabase();
+    let error = await database.run("create table c1(a int);\ncreate table c2(a foo);\ncreate table c3(a int);");
+    check("other statements are executed", error?.includes("Datentyp") && database.query("select name from sqlite_master where name like 'c_'") == '[["c1"],["c3"]]', error);
+}
 
 // Erroneous or unsupported statements
 

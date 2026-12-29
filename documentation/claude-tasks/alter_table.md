@@ -247,7 +247,8 @@ Dieselbe Abfrage nutzt `modify` bzw. `set data type`, um Spalten in Fremdschlüs
 - **Tabellen aus alten Datenbanken** haben unbenannte Fremdschlüssel. Sie werden nach ihrer Reihenfolge als `<tabelle>_ibfk_n` angesprochen und beim nächsten Umbau mit diesem Namen festgeschrieben.
 - **ADD PRIMARY KEY:** Spalten werden `not null` (wie `create table`). **DROP PRIMARY KEY:** entfernt auch Autoincrement. Fehlermeldung, wenn andere Tabellen darauf verweisen.
 - **Indexnamen** gelten in SQLite für die ganze Datenbank und dürfen nicht wie eine Tabelle heißen, in MySQL gelten sie je Tabelle. Ohne Angabe wird `<tabelle>_<spalten>` vergeben, bei Konflikten kommt eine Fehlermeldung, die das erklärt.
-- Fremdschlüssel über mehrere Spalten bleiben beim Umbau erhalten, lassen sich aber wie in `create table` nicht neu anlegen.
+- Fremdschlüssel über mehrere Spalten lassen sich mit `add foreign key (a, b) references p(x, y)` und in `create table` anlegen und bleiben beim Umbau erhalten.
+- `references p` ohne Spalten verweist wie im SQL-Standard auf den Primärschlüssel von `p`.
 
 ## 9. Phase 5: Editor und Oberfläche
 

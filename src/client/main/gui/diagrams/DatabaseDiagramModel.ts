@@ -29,6 +29,8 @@ export type OneToManyRelation = {
     source: DiagramTable,
     /** referenced table */
     dest: DiagramTable,
+    /** names of the columns of the foreign key */
+    foreignKeyColumns: string[],
     /** "1" if the foreign key is unique */
     sourceCardinality: "1" | "n",
     description: string
@@ -84,7 +86,7 @@ export function buildDatabaseDiagramModel(databaseStructure: DatabaseStructure |
         tables.push(table);
         for (let key of keys) {
             relations.push({
-                type: "1:n", source: table, dest: key.dest,
+                type: "1:n", source: table, dest: key.dest, foreignKeyColumns: key.foreignKey.columns,
                 sourceCardinality: isUnique(structure, key.foreignKey.columns) ? "1" : "n",
                 description: describe(structure, key)
             });
@@ -160,7 +162,5 @@ function isUnique(structure: TableStructure, columns: string[]): boolean {
 
 function describe(structure: TableStructure, key: ResolvedForeignKey): string {
     let columnList = (columns: string[]) => columns.length == 1 ? "." + columns[0] : "(" + columns.join(", ") + ")";
-    let referencedColumns = key.foreignKey.referencedColumns;
-    if (referencedColumns.length == 0) referencedColumns = key.dest.columns.filter(c => c.isPrimaryKey).map(c => c.name);
-    return structure.name + columnList(key.foreignKey.columns) + " \u2192 " + key.dest.name + columnList(referencedColumns);
+    return structure.name + columnList(key.foreignKey.columns) + " \u2192 " + key.dest.name + columnList(key.foreignKey.referencedColumns);
 }
