@@ -33,6 +33,9 @@ import { EmbeddedFileExplorer } from './EmbeddedFileExplorer.js';
 import { Settings } from '../settings/Settings.js';
 import type { SettingValues } from '../settings/SettingsMetadata.js';
 import { SecureJSON } from '../../tools/SecureJSON.js';
+import { isLanguageId, languages, setLanguageId } from '../../tools/language/LanguageManager.js';
+import { DatabaseMessages } from '../main/gui/language/DatabaseMessages.js';
+import { EmbeddedMessages } from './EmbeddedMessages.js';
 
 type JavaOnlineConfig = {
     withFileList?: boolean,
@@ -52,7 +55,13 @@ type JavaOnlineConfig = {
      * As all Monaco editors on a page share one theme, the first embedded IDE on the page
      * determines the theme of all code editors.
      */
-    theme?: ThemeName | "auto"
+    theme?: ThemeName | "auto",
+
+    /**
+     * Language of the user interface: 'de', 'en' or 'fr'. Default: 'de'.
+     * All embedded IDEs on a page share one language, so it's sufficient to set it for the first one.
+     */
+    language?: string
 }
 
 export class MainEmbedded implements MainBase {
@@ -195,6 +204,7 @@ export class MainEmbedded implements MainBase {
     constructor($div: JQuery<HTMLElement>, private scriptList: JOScript[]) {
 
         this.readConfig($div);
+        this.initLanguage();
 
         this.themeManager = new ThemeManager($div[0]);
         this.themeManager.switchTheme(this.getThemeNameFromConfig());
@@ -214,7 +224,7 @@ export class MainEmbedded implements MainBase {
                 this.initialStatements = loadableDb.statements == null ? [] : loadableDb.statements;
                 this.initDatabase();
             }).catch((error: string) => {
-                alert('Fehler beim Laden der Datenbank: ' + error)
+                alert(DatabaseMessages.errorLoading(error))
             })
         } else {
             this.initDatabase();
@@ -229,6 +239,17 @@ export class MainEmbedded implements MainBase {
         }
 
 
+    }
+
+    private initLanguage() {
+        let language = this.config.language;
+        if (language == null) return;
+
+        if (isLanguageId(language)) {
+            setLanguageId(language);
+        } else {
+            console.warn(`SQL-IDE: Invalid value '${language}' for configuration parameter language. Valid values are ${languages.map(l => "'" + l.id + "'").join(", ")}.`);
+        }
     }
 
     getThemeNameFromConfig(): ThemeName {
@@ -559,8 +580,8 @@ export class MainEmbedded implements MainBase {
         let $editorDiv = jQuery('<div class="joe_editorDiv"></div>');
         this.$monacoDiv = jQuery('<div class="joe_monacoDiv"></div>');
         this.$hintDiv = jQuery('<div class="joe_hintDiv jo_scrollable"></div>');
-        this.$codeResetButton = jQuery('<div class="joe_codeResetButton jo_button jo_active" title="Code auf Ausgangszustand zurücksetzen">Code Reset</div>');
-        this.$databaseResetButton = jQuery('<div class="joe_databaseResetButton jo_button jo_active" title="Datenbank auf Ausgangszustand zurücksetzen">Datenbank Reset</div>');
+        this.$codeResetButton = jQuery(`<div class="joe_codeResetButton jo_button jo_active" title="${EmbeddedMessages.CodeResetTooltip()}">${EmbeddedMessages.CodeReset()}</div>`);
+        this.$databaseResetButton = jQuery(`<div class="joe_databaseResetButton jo_button jo_active" title="${EmbeddedMessages.DatabaseResetTooltip()}">${EmbeddedMessages.DatabaseReset()}</div>`);
 
         $editorDiv.append(this.$monacoDiv, this.$hintDiv, this.$databaseResetButton);
         this.$monacoDiv.append(this.$codeResetButton);
@@ -630,7 +651,7 @@ export class MainEmbedded implements MainBase {
             ev.preventDefault();
             ev.stopPropagation();
             openContextMenu([{
-                caption: "Über die Online-IDE ...",
+                caption: EmbeddedMessages.About(),
                 link: "https://learnj.de",
                 callback: () => {
                     // nothing to do.
@@ -640,7 +661,7 @@ export class MainEmbedded implements MainBase {
 
 
         let $buttonOpen = jQuery('<label type="file" class="img_open-file jo_button jo_active"' +
-            'style="margin-right: 8px;" title="Datenbank-Dump aus Datei laden"><input type="file" style="display:none"></label>');
+            `style="margin-right: 8px;" title="${EmbeddedMessages.LoadDump()}"><input type="file" style="display:none"></label>`);
 
         let that = this;
 
@@ -655,7 +676,7 @@ export class MainEmbedded implements MainBase {
         })
 
         let $buttonSave = jQuery('<div class="img_save jo_button jo_active"' +
-            'style="margin-right: 8px;" title="Datenbank-Dump in Datei speichern"></div>');
+            `style="margin-right: 8px;" title="${EmbeddedMessages.SaveDump()}"></div>`);
 
 
         $buttonSave.on('click', () => { that.saveDatabaseToFile() });
@@ -685,12 +706,12 @@ export class MainEmbedded implements MainBase {
         let dbImportExport = new DatabaseImportExport();
         let db = await dbImportExport.loadFromFile(file, this);
         if (db == null) {
-            alert('Es ist ein Fehler beim Import aufgetreten.');
+            alert(DatabaseMessages.errorImporting());
             return;
         } else {
             this.databaseTool.initializeWorker(db.binDump, [], (errors) => {
                 if (errors.length > 0) {
-                    alert('Es sind Fehler beim Import aufgetreten. Ausführliche Fehlermeldungen sehen Sie in der Konsole (F12).')
+                    alert(DatabaseMessages.errorsImporting())
                     console.log(errors)
                 }
             }, () => {
@@ -725,15 +746,15 @@ export class MainEmbedded implements MainBase {
             <div style="display: flex">
                 <div style="flex: 1"></div>
                 <div style="padding-left: 30px;">
-                <div style="color: red; margin-bottom: 10px; font-weight: bold">Warnung:</div>
-                <div>Soll der Code wirklich auf den Ausgangszustand zurückgesetzt werden?</div>
-                <div>Alle von Dir gemachten Änderungen werden damit verworfen.</div>
+                <div style="color: red; margin-bottom: 10px; font-weight: bold">${EmbeddedMessages.Warning()}</div>
+                <div>${EmbeddedMessages.CodeResetQuestion()}</div>
+                <div>${EmbeddedMessages.CodeResetConsequence()}</div>
                 </div>
                 <div style="flex: 1"></div>
             </div>
             <div class="joe_codeResetModalButtons">
-            <div class="joe_codeResetModalCancel jo_button jo_active">Abbrechen</div>
-            <div class="joe_codeResetModalOK jo_button jo_active">OK</div>
+            <div class="joe_codeResetModalCancel jo_button jo_active">${EmbeddedMessages.Cancel()}</div>
+            <div class="joe_codeResetModalOK jo_button jo_active">${EmbeddedMessages.OK()}</div>
             </div>
             <div style="flex: 2"></div>
             </div>
@@ -770,15 +791,15 @@ export class MainEmbedded implements MainBase {
             <div style="display: flex">
                 <div style="flex: 1"></div>
                 <div style="padding-left: 30px;">
-                <div style="color: red; margin-bottom: 10px; font-weight: bold">Warnung:</div>
-                <div>Soll die Datenbank wirklich auf den Ausgangszustand zurückgesetzt werden?</div>
-                <div>Alle bisher ausgeführten Anweisungen (siehe Tab Write History) werden dann rückgängig gemacht.</div>
+                <div style="color: red; margin-bottom: 10px; font-weight: bold">${EmbeddedMessages.Warning()}</div>
+                <div>${EmbeddedMessages.DatabaseResetQuestion()}</div>
+                <div>${EmbeddedMessages.DatabaseResetConsequence()}</div>
                 </div>
                 <div style="flex: 1"></div>
             </div>
             <div class="joe_databaseResetModalButtons">
-            <div class="joe_databaseResetModalCancel jo_button jo_active">Abbrechen</div>
-            <div class="joe_databaseResetModalOK jo_button jo_active">OK</div>
+            <div class="joe_databaseResetModalCancel jo_button jo_active">${EmbeddedMessages.Cancel()}</div>
+            <div class="joe_databaseResetModalOK jo_button jo_active">${EmbeddedMessages.OK()}</div>
             </div>
             <div style="flex: 2"></div>
             </div>

@@ -60,8 +60,6 @@ window.onload = () => {
     let main = new Main();
     main.initGUI();
 
-    main.bottomDiv.initGUI();
-
 }
 
 

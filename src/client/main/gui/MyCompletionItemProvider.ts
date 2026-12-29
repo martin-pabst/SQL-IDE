@@ -3,6 +3,7 @@ import { TokenType } from "../../compiler/lexer/Token.js";
 import { CompletionHint, Module } from "../../compiler/parser/Module.js";
 import { Symbol, SymbolTable } from "../../compiler/parser/SymbolTable.js";
 import { MainBase } from "../MainBase.js";
+import { EditorMessages } from "./language/EditorMessages.js";
 
 export class MyCompletionItemProvider implements monaco.languages.CompletionItemProvider {
 
@@ -154,7 +155,7 @@ export class MyCompletionItemProvider implements monaco.languages.CompletionItem
                         if (column.identifier == null) continue;    // e.g. count(*) without alias in a subquery
                         completionItems.push({
                             label: column.identifier,
-                            detail: "Spalte " + column.identifier + " der Tabelle " + symbol.table.identifier,
+                            detail: EditorMessages.columnOfTable(column.identifier, symbol.table.identifier),
                             filterText: column.identifier,
                             insertText: column.identifier,
                             insertTextRules: monaco.languages.CompletionItemInsertTextRule.KeepWhitespace,
@@ -208,7 +209,7 @@ export class MyCompletionItemProvider implements monaco.languages.CompletionItem
                         let insertText = praefix + symbol.identifier + suffix;
                         completionItems.push({
                             label: symbol.identifier,
-                            detail: "Tabelle " + symbol.table.identifier,
+                            detail: EditorMessages.table(symbol.table.identifier),
                             filterText: symbol.identifier,
                             insertText: insertText,
                             insertTextRules: insertText.indexOf("$") >= 0 ? monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet : monaco.languages.CompletionItemInsertTextRule.KeepWhitespace,
@@ -237,7 +238,7 @@ export class MyCompletionItemProvider implements monaco.languages.CompletionItem
                         let insertText = praefix + text + suffix;
                         completionItems.push({
                             label: text,
-                            detail: "Die Spalte " + cs.column.identifier + " der Tabelle " + cs.column.table.identifier,
+                            detail: EditorMessages.columnOfTable(cs.column.identifier, cs.column.table.identifier),
                             filterText: text,
                             insertText: insertText,
                             insertTextRules: insertText.indexOf("$") >= 0 ? monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet : monaco.languages.CompletionItemInsertTextRule.KeepWhitespace,
@@ -342,8 +343,8 @@ export class MyCompletionItemProvider implements monaco.languages.CompletionItem
     setupKeywordCompletionItems() {
         this.keywordCompletionItems.set("delete from",
             {
-                label: "delete from <Tabelle> where <Bedingung>",
-                detail: "Anweisung zum Löschen von Datensätzen",
+                label: EditorMessages.deleteLabel(),
+                detail: EditorMessages.deleteDetail(),
                 filterText: `delete from`,
                 // insertText: "while(${1:Bedingung}){\n\t$0\n}",
                 insertText: `delete from `,
@@ -359,8 +360,8 @@ export class MyCompletionItemProvider implements monaco.languages.CompletionItem
 
         this.keywordCompletionItems.set("drop table",
             {
-                label: "drop table <Tabelle>",
-                detail: "Anweisung zum Löschen einer Tabelle",
+                label: EditorMessages.dropTableLabel(),
+                detail: EditorMessages.dropTableDetail(),
                 filterText: 'drop table',
                 // insertText: "while(${1:Bedingung}){\n\t$0\n}",
                 insertText: `drop table `,
@@ -375,8 +376,8 @@ export class MyCompletionItemProvider implements monaco.languages.CompletionItem
 
         this.keywordCompletionItems.set("alter",
             {
-                label: "alter table <Tabelle> <add, drop, alter, modify, rename> ...",
-                detail: "Anweisung zum Ändern des Schemas (alter table <Tabelle> <add, drop, alter, modify, rename> ...)",
+                label: EditorMessages.alterTableLabel(),
+                detail: EditorMessages.alterTableDetail(),
                 filterText: 'alter',
                 // insertText: "while(${1:Bedingung}){\n\t$0\n}",
                 insertText: `alter table `,
@@ -391,8 +392,8 @@ export class MyCompletionItemProvider implements monaco.languages.CompletionItem
 
         this.keywordCompletionItems.set("select",
             {
-                label: "select <Spalten> from <Tabellen> where <Bedingung>",
-                detail: "Select-Anweisung",
+                label: EditorMessages.selectLabel(),
+                detail: EditorMessages.selectDetail(),
                 filterText: 'select',
                 // insertText: "while(${1:Bedingung}){\n\t$0\n}",
                 insertText: `select * from $1\nwhere $0\n`,
@@ -408,8 +409,8 @@ export class MyCompletionItemProvider implements monaco.languages.CompletionItem
 
         this.keywordCompletionItems.set("create table",
             {
-                label: "create table <Tabellenbezeichner> (<Spaltendefinitionen>)",
-                detail: "Create table-Anweisung (Erstellt eine neue Tabelle)",
+                label: EditorMessages.createTableLabel(),
+                detail: EditorMessages.createTableDetail(),
                 filterText: 'create',
                 // insertText: "while(${1:Bedingung}){\n\t$0\n}",
                 insertText: `create table $1 (\n\t$0\n);`,

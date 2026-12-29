@@ -250,6 +250,27 @@
    background-image: url('../icons/dark/filter-cancel.svg');
 }
 
+.img_flag-english {
+   width: 16px;
+   height: 16px;
+   background-repeat: no-repeat;
+   background-image: url('../icons/dark/flag-english.svg');
+}
+
+.img_flag-french {
+   width: 16px;
+   height: 16px;
+   background-repeat: no-repeat;
+   background-image: url('../icons/dark/flag-french.svg');
+}
+
+.img_flag-german {
+   width: 16px;
+   height: 16px;
+   background-repeat: no-repeat;
+   background-image: url('../icons/dark/flag-german.svg');
+}
+
 .img_foreign_key {
    width: 16px;
    height: 16px;
@@ -643,6 +664,9 @@
    .img_file { background-image: url('../icons/light/file.svg'); }
    .img_filter { background-image: url('../icons/light/filter.svg'); }
    .img_filter-cancel { background-image: url('../icons/light/filter-cancel.svg'); }
+   .img_flag-english { background-image: url('../icons/light/flag-english.svg'); }
+   .img_flag-french { background-image: url('../icons/light/flag-french.svg'); }
+   .img_flag-german { background-image: url('../icons/light/flag-german.svg'); }
    .img_foreign_key { background-image: url('../icons/light/foreign_key.svg'); }
    .img_gear { background-image: url('../icons/light/gear.svg'); }
    .img_grid { background-image: url('../icons/light/grid.svg'); }

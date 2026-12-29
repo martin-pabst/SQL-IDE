@@ -7,6 +7,7 @@ import jQuery from "jquery";
 import { CsvExporter } from "./CsvExporter.js";
 import { IconButtonComponent } from "../../../tools/components/IconButtonComponent.js";
 import { TableEditorMessages } from "./language/TableEditorMessages.js";
+import { DatabaseMessages } from "./language/DatabaseMessages.js";
 
 export class DatabaseExplorer {
 
@@ -63,7 +64,7 @@ export class DatabaseExplorer {
               <div class="${isCollapsed ? 'img_tree-collapsed' : 'img_tree-expanded'} jo_treeswitch jo_button jo_active"></div>
               <div class="jo_tableheaderlink">
                 <div class="jo_tableicon ${table.type == "table" ? "img_table" : "img_view"}"></div>
-                <div class="jo_tableidentifier">${table.identifier}</div></div><div class="jo_tablesize">(${table.type == "view" ? "View, " : ""}${table.size}&nbsp;Datensätze)</div>
+                <div class="jo_tableidentifier">${table.identifier}</div></div><div class="jo_tablesize">(${table.type == "view" ? DatabaseMessages.view() + ", " : ""}${DatabaseMessages.recordCount(table.size)})</div>
               </div>
             </div>
         </div>`);
@@ -87,19 +88,19 @@ export class DatabaseExplorer {
             if (e.button == 2) {
                 openContextMenu([
                     {
-                        caption: "CSV-Export",
+                        caption: DatabaseMessages.csvExport(),
                         callback: () => {
                             this.csvExport(table);
                         }
                     },
                                         {
-                        caption: "Tabelle löschen (drop table)",
+                        caption: DatabaseMessages.dropTable(),
                         callback: () => {
                             this.dropTable(table);
                         }
                     },
                     {
-                        caption: "Abbrechen",
+                        caption: DatabaseMessages.cancel(),
                         callback: () => {
                             // nothing to do.
                         }

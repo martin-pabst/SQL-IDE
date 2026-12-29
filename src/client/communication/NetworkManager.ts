@@ -12,6 +12,7 @@ import jQuery from "jquery";
 import type { GUIFile } from "../compiler/parser/GUIFile.js";
 import { FileTypeManager } from "../compiler/parser/FileTypeManager.js";
 import { SecureJSON } from "../../tools/SecureJSON.js";
+import { CommunicationMessages } from "./CommunicationMessages.js";
 
 export class NetworkManager {
 
@@ -72,10 +73,10 @@ export class NetworkManager {
 
             if (that.errorHappened) {
                 $rect.css('fill', '#c00000');
-                this.$updateTimerDiv.attr('title', "Fehler beim letzten Speichervorgang -> Werd's wieder versuchen");
+                this.$updateTimerDiv.attr('title', CommunicationMessages.errorWhenSavingLastTime());
             } else {
                 $rect.css('fill', '#008000');
-                this.$updateTimerDiv.attr('title', that.secondsTillNextUpdate + " Sekunden bis zum nächsten Speichern");
+                this.$updateTimerDiv.attr('title', CommunicationMessages.secondsTillNextSave(that.secondsTillNextUpdate));
             }
 
             PerformanceCollector.sendDataToServer();
@@ -290,7 +291,7 @@ export class NetworkManager {
     async sendDuplicateWorkspace(ws: Workspace): Promise<DuplicateWorkspaceResponse> {
 
         if (this.main.user.is_testuser) {
-            return { message: "Diese Aktion ist für den Testuser nicht möglich.", workspace: null, success: false };
+            return { message: CommunicationMessages.notPossibleForTestuser(), workspace: null, success: false };
         }
 
 
@@ -369,7 +370,7 @@ export class NetworkManager {
             if (response.success) {
                 return null;
             } else {
-                return "Netzwerkfehler!";
+                return CommunicationMessages.networkError();
             }
 
         }
@@ -483,10 +484,10 @@ export class NetworkManager {
                     }
                 })
             } else {
-                callback("Netzwerkfehler!");
+                callback(CommunicationMessages.networkError());
             }
         }, (errormessage: string) => {
-            callback("Netzwerkfehler: " + errormessage);
+            callback(CommunicationMessages.networkErrorWithMessage(errormessage));
         });
 
 
@@ -513,7 +514,7 @@ export class NetworkManager {
                 callback(new Uint8Array(response));
             },
             error: function (jqXHR, message) {
-                callback(null, "Konnte das Template nicht laden.");
+                callback(null, CommunicationMessages.couldNotLoadTemplate());
             }
         });
 
@@ -595,9 +596,7 @@ export class NetworkManager {
         }
 
         if (newWorkspaceNames.length > 0 && alertIfNewWorkspacesFound) {
-            let message: string = newWorkspaceNames.length > 1 ? "Folgende Workspaces hat Deine Lehrkraft Dir gesendet: " : "Folgenden Workspace hat Deine Lehrkraft Dir gesendet: ";
-            message += newWorkspaceNames.join(", ");
-            alert(message);
+            alert(CommunicationMessages.workspacesReceived(newWorkspaceNames));
         }
 
         this.main.projectExplorer.workspaceTreeview.sort();

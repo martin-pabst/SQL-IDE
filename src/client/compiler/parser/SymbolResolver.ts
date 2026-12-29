@@ -10,6 +10,7 @@ import { isAggregateFunction, SQLMethodStore } from "./SQLMethods.js";
 import { Column, Table } from "./SQLTable.js";
 import { containsName, sameName } from "./SQLiteTableDefinition.js";
 import { SQLBaseType, SQLType } from "./SQLTypes.js";
+import { SymbolResolverMessages } from "./SymbolResolverMessages.js";
 import { SymbolTable } from "./SymbolTable.js";
 import type { TimeSums } from "./TimeSumTranslator.js";
 import type { SettingsStore } from "../../settings/SettingsStore.js";
@@ -191,7 +192,7 @@ export class SymbolResolver {
         if (selectNode.whereNode != null) {
             let whereType = this.resolveTerm(selectNode.whereNode);
             if (whereType != null && whereType.getBaseTypeName() != "boolean") {
-                this.pushError("Das Ergebnis des where-Teils einer select-Anweisung muss vom Typ boolean sein.", "error", selectNode.whereNode.position);
+                this.pushError(SymbolResolverMessages.WhereNotBoolean(), "error", selectNode.whereNode.position);
             }
         }
 
@@ -204,7 +205,7 @@ export class SymbolResolver {
             this.symbolTableStack.pop();
             let secondTable = this.resolveSelect(selectNode.union, []);
             if(secondTable.columns.length != resultTable.columns.length){
-                this.pushError("Die select-Anweisungen links und rechts vom Schlüsselwort 'union' müssen dieselbe Anzahl von Spalten besitzen.", "error", selectNode.symbolTableEndPosition);
+                this.pushError(SymbolResolverMessages.UnionColumnCount(), "error", selectNode.symbolTableEndPosition);
             }
         }
 
@@ -271,9 +272,9 @@ export class SymbolResolver {
 
             columnsWithError.add(node);
             if (selectNode.groupByNode != null) {
-                this.pushError("Die Spalte " + this.getColumnIdentifier(ungroupedColumn) + " ist in der GROUP BY-Klausel nicht enthalten.", groupByErrorLevel, ungroupedColumn.position);
+                this.pushError(SymbolResolverMessages.ColumnNotInGroupBy(this.getColumnIdentifier(ungroupedColumn)), groupByErrorLevel, ungroupedColumn.position);
             } else {
-                this.pushError("Die Spalten der Ergebnistabelle einer select-Anweisung mit Aggregatfunktionen müssen in der GROUP BY-Klausel enthalten sein.", groupByErrorLevel, ungroupedColumn.position);
+                this.pushError(SymbolResolverMessages.ColumnsMustBeInGroupBy(), groupByErrorLevel, ungroupedColumn.position);
             }
         }
     }
@@ -381,7 +382,7 @@ export class SymbolResolver {
 
         if (!node.ifExists) {
             let table = node.symbolTable.findTable(node.tableIdentifier);
-            if (table == null) this.pushError("Die Tabelle " + node.tableIdentifier + " ist nicht bekannt.", "error", node.tableIdentifierPosition);
+            if (table == null) this.pushError(SymbolResolverMessages.TableUnknown(node.tableIdentifier), "error", node.tableIdentifierPosition);
         }
 
     }
@@ -407,7 +408,7 @@ export class SymbolResolver {
 
         let table = this.tables.find(t => t.identifier.toLowerCase() == node.tableIdentifier.toLowerCase());
         if (table == null) {
-            this.pushError("Die Tabelle " + node.tableIdentifier + " ist nicht bekannt.", "error", node.tableIdentifierPosition);
+            this.pushError(SymbolResolverMessages.TableUnknown(node.tableIdentifier), "error", node.tableIdentifierPosition);
             return null;
         }
 
@@ -438,7 +439,7 @@ export class SymbolResolver {
             if (ci == null) continue;
 
             if (!table.columns.some(c => c.identifier == ci)) {
-                this.pushError(ci + " ist kein Bezeichner einer Spalte der Tabelle " + node.tableIdentifier + ".", "error", node.columnIdentifierPositions[i]);
+                this.pushError(SymbolResolverMessages.NotAColumnOfTable(ci, node.tableIdentifier), "error", node.columnIdentifierPositions[i]);
             }
 
             this.resolveTerm(node.values[i]);
@@ -479,7 +480,7 @@ export class SymbolResolver {
 
         for (let columnNode of createTableNode.columnList) {
             if (createTableNode.columnList.filter(c => c.identifier.toLocaleLowerCase() == columnNode.identifier.toLocaleLowerCase()).length > 1) {
-                this.pushError("Der Spaltenbezeichner " + columnNode.identifier + " darf in einer Tabelle nur ein einziges Mal verwendet werden", "error", columnNode.position);
+                this.pushError(SymbolResolverMessages.ColumnIdentifierTwice(columnNode.identifier), "error", columnNode.position);
             }
 
             if (columnNode.foreignKeyInfo != null) this.checkForeignKey(createTableNode, columnNode.foreignKeyInfo);
@@ -513,7 +514,7 @@ export class SymbolResolver {
 
         if (referencedColumns.length == 1) {
             if (!referencedColumns[0].isPrimaryKey) {
-                this.pushError("Die referenzierte Spalte " + fki.referencesTable + "." + referencedNames[0] + " ist kein Primärschlüssel.", "warning", fki.referencesPosition);
+                this.pushError(SymbolResolverMessages.ReferencedColumnNotPrimaryKey(fki.referencesTable, referencedNames[0]), "warning", fki.referencesPosition);
             }
         } else if (table.columns.some(c => !c.isPrimaryKey == referencedColumns.includes(c))) {
             this.pushError(CreateTableMessages.ReferencedColumnsNotPrimaryKey(table.identifier, referencedColumns.map(c => c.identifier)), "warning", fki.referencesPosition);
@@ -524,9 +525,8 @@ export class SymbolResolver {
             let column = referencedColumns[i];
             if (columnNode?.baseType == null || column == null) return;
             if (!column.type.canCastTo(columnNode.baseType)) {
-                this.pushError("Der Datentyp " + columnNode.baseType.toString() + " der Spalte " + columnNode.identifier +
-                    " kann nicht in den Datentyp " + column.type.toString() + " der referenzierten Spalte " + table.identifier + "." +
-                    column.identifier + " umgewandelt werden.", "error", fki.referencesPosition);
+                this.pushError(SymbolResolverMessages.ForeignKeyTypeMismatch(columnNode.baseType.toString(), columnNode.identifier,
+                    column.type.toString(), table.identifier, column.identifier), "error", fki.referencesPosition);
             }
         });
     }
@@ -547,9 +547,9 @@ export class SymbolResolver {
             case TokenType.table:
                 let tableList = this.tables.filter(t => t.identifier.toLowerCase() == tosNode.identifier.toLowerCase());
                 if (tableList.length == 0) {
-                    this.pushError(tosNode.identifier + " ist nicht der Name einer Tabelle.", "error", tosNode.position);
+                    this.pushError(SymbolResolverMessages.NotATable(tosNode.identifier), "error", tosNode.position);
                 } else if (tableList.length > 1) {
-                    this.pushError("Der Bezeichner " + tosNode.identifier + " ist hier nicht eindeutig.", "error", tosNode.position);
+                    this.pushError(SymbolResolverMessages.IdentifierAmbiguousHere(tosNode.identifier), "error", tosNode.position);
                 } else {
                     let table: Table = tableList[0];
                     joinedTables.push(table);
@@ -617,15 +617,15 @@ export class SymbolResolver {
                 if(firstOperand == null || secondOperand == null || thirdOperand == null) return null;
 
                 if(!firstOperand.canCastTo(SQLBaseType.getBaseType("double"))){
-                    this.pushError("Hier wird eine Zahl erwartet.", "error", node.firstOperand.position);
+                    this.pushError(SymbolResolverMessages.NumberExpected(), "error", node.firstOperand.position);
                     return null;
                 }                
                 if(!secondOperand.canCastTo(SQLBaseType.getBaseType("double"))){
-                    this.pushError("Hier wird eine Zahl erwartet.", "error", node.secondOperand.position);
+                    this.pushError(SymbolResolverMessages.NumberExpected(), "error", node.secondOperand.position);
                     return null;
                 }                
                 if(!thirdOperand.canCastTo(SQLBaseType.getBaseType("double"))){
-                    this.pushError("Hier wird eine Zahl erwartet.", "error", node.thirdOperand.position);
+                    this.pushError(SymbolResolverMessages.NumberExpected(), "error", node.thirdOperand.position);
                 }        
                 return SQLBaseType.getBaseType("boolean");        
                 break;
@@ -639,7 +639,7 @@ export class SymbolResolver {
                 if (typeLeft != null && typeRight != null) {
                     let resultType = typeLeft.getBinaryResultType(node.operator, typeRight);
                     if (resultType == null) {
-                        this.pushError("Der Operator " + TokenTypeReadable[node.operator] + " ist für die Datentypen " + typeLeft.toString() + " und " + typeRight.toString() + " nicht definiert.", "error", node.position);
+                        this.pushError(SymbolResolverMessages.BinaryOperatorNotDefined(TokenTypeReadable[node.operator], typeLeft.toString(), typeRight.toString()), "error", node.position);
                     }
                     node.sqlType = resultType;
                     return resultType;
@@ -652,7 +652,7 @@ export class SymbolResolver {
                 if (operandType != null) {
                     let resultType1 = operandType.getUnaryResultType(node.operator);
                     if (resultType1 == null) {
-                        this.pushError("Der Operator " + TokenTypeReadable[node.operator] + " ist für einen Operanden des Datentyps " + operandType.toString() + " nicht definiert.", "error", node.position);
+                        this.pushError(SymbolResolverMessages.UnaryOperatorNotDefined(TokenTypeReadable[node.operator], operandType.toString()), "error", node.position);
                     }
                     node.sqlType = resultType1;
                     return resultType1;
@@ -678,7 +678,7 @@ export class SymbolResolver {
             case TokenType.keywordSelect:
                 let selectTable = this.resolveSubquery(node);
                 if (selectTable.columns.length != 1) {
-                    this.pushError("Die Ergebnistabelle einer Unterabfrage an dieser Stelle muss genau eine Spalte besitzen.", "error", node.position);
+                    this.pushError(SymbolResolverMessages.SubqueryNeedsOneColumn(), "error", node.position);
                     return null;
                 }
                 return selectTable.columns[0].type;
@@ -688,10 +688,10 @@ export class SymbolResolver {
                 return node.sqlType;
                 break;
             case TokenType.allColumns:
-                this.pushError("Das Zeichen * kann hier nicht verwendet werden.", "error", node.position);
+                this.pushError(SymbolResolverMessages.StarNotAllowed(), "error", node.position);
                 break;
             case TokenType.list:
-                this.pushError("Eine Liste wird hier nicht erwartet.", "error", node.position);
+                this.pushError(SymbolResolverMessages.ListNotExpected(), "error", node.position);
                 break;
             default:
                 break;
@@ -714,11 +714,11 @@ export class SymbolResolver {
             }
         }
         if (tableSymbols.length == 0) {
-            this.pushError("Die Tabelle " + node.identifierLeft.identifier + " kann nicht gefunden werden.", "error", node.identifierLeft.position);
+            this.pushError(SymbolResolverMessages.TableNotFound(node.identifierLeft.identifier), "error", node.identifierLeft.position);
             return null;
         }
         if (tableSymbols.length > 1) {
-            this.pushError("Der Tabellenbezeichner " + node.identifierLeft.identifier + " ist nicht eindeutig.", "error", node.identifierLeft.position);
+            this.pushError(SymbolResolverMessages.TableIdentifierAmbiguous(node.identifierLeft.identifier), "error", node.identifierLeft.position);
             return null;
         }
         let table = tableSymbols[0].table;
@@ -726,12 +726,12 @@ export class SymbolResolver {
         let columns = table.columns.filter(c => c.identifier?.toLowerCase() == node.identifierRight.identifier.toLowerCase());
 
         if (columns.length == 0) {
-            this.pushError("Die Tabelle " + node.identifierLeft.identifier + " hat keine Spalte mit dem Bezeichner " + node.identifierRight.identifier + ".", "error", node.identifierRight.position);
+            this.pushError(SymbolResolverMessages.TableHasNoColumn(node.identifierLeft.identifier, node.identifierRight.identifier), "error", node.identifierRight.position);
             return;
         }
 
         if (columns.length > 1) {
-            this.pushError("Die Tabelle " + node.identifierLeft.identifier + " hat mehrere Spalten mit dem Bezeichner " + node.identifierRight.identifier + ".", "error", node.identifierRight.position);
+            this.pushError(SymbolResolverMessages.TableHasSeveralColumns(node.identifierLeft.identifier, node.identifierRight.identifier), "error", node.identifierRight.position);
             return;
         }
 
@@ -755,11 +755,11 @@ export class SymbolResolver {
             }
         }
         if (symbols.length == 0) {
-            this.pushError("Der Bezeichner " + node.identifier + " ist an dieser Stelle nicht bekannt.", "error", node.position);
+            this.pushError(SymbolResolverMessages.IdentifierUnknown(node.identifier), "error", node.position);
             return null;
         }
         if (symbols.length > 1) {
-            this.pushError("Der Bezeichner " + node.identifier + " ist nicht eindeutig.", "error", node.position);
+            this.pushError(SymbolResolverMessages.IdentifierAmbiguous(node.identifier), "error", node.position);
             return null;
         }
 
@@ -776,7 +776,7 @@ export class SymbolResolver {
 
         if (node.identifier.toLocaleLowerCase() == 'concat') {
             if(node.operands.length == 0){
-                this.pushError("Die Methode concat benötigt mindestens einen Parameter.", "error", node.position);
+                this.pushError(SymbolResolverMessages.ConcatNeedsParameter(), "error", node.position);
                 return null;
             }
             for (let operand of node.operands) this.resolveTermWithoutErrors(operand);     // operands may have any type
@@ -798,7 +798,7 @@ export class SymbolResolver {
             }
 
             if (methods.length == 0) {
-                this.pushError("Es gibt keine passende Methode mit dem Bezeichner '" + node.identifier + "'.", "error", node.position);
+                this.pushError(SymbolResolverMessages.NoMatchingMethod(node.identifier), "error", node.position);
                 return null;
             }
 
@@ -832,7 +832,7 @@ export class SymbolResolver {
                 }
             }
 
-            this.pushError("Es gibt keine passende Methode mit dem Bezeichner '" + node.identifier + "'.", "error", node.position);
+            this.pushError(SymbolResolverMessages.NoMatchingMethod(node.identifier), "error", node.position);
             return null;
         }
 
@@ -853,11 +853,11 @@ export class SymbolResolver {
                 let resultColumns = this.resolveSubquery(selectNode).columns;
                 // There are no columns if * refers to an unknown table. This error is already reported.
                 if (resultColumns.length > 1) {
-                    this.pushError("Wenn rechts vom Operator '" + operatorString + "' eine Unterabfrage steht, muss die Ergebnistabelle dieser Unterabfrage genau eine Spalte haben.", "error", selectNode.position);
+                    this.pushError(SymbolResolverMessages.SubqueryAfterOperatorNeedsOneColumn(operatorString), "error", selectNode.position);
                 }
                 let pType = resultColumns[0]?.type;     // null if the column is unknown
                 if (pType != null && !pType.canCastTo(leftType)) {
-                    this.pushError("Der Datentyp der Ergebnisspalte der Unterabfrage ist " + pType.toString() + ". Dieser kann nicht in den Datentyp " + leftType.toString() + " umgewandelt werden.", "error", selectNode.position);
+                    this.pushError(SymbolResolverMessages.SubqueryTypeMismatch(pType.toString(), leftType.toString()), "error", selectNode.position);
                 }
             } else if (node.secondOperand.type == TokenType.list) {
                 let listNode = node.secondOperand;
@@ -865,11 +865,11 @@ export class SymbolResolver {
                     let elementType = SQLBaseType.fromConstantType(element.constantType);
                     element.sqlType = elementType;
                     if (!elementType.canCastTo(leftType)) {
-                        this.pushError("Der Datentyp des Listenelements " + element.constant + " ist " + elementType.toString() + ". Er kann nicht in den Datentype " + leftType.toString() + " des Operanden auf der linken Seite des Operators '" + operatorString + "' umgewandelt werden.", "error", element.position);
+                        this.pushError(SymbolResolverMessages.ListElementTypeMismatch(element.constant, elementType.toString(), leftType.toString(), operatorString), "error", element.position);
                     }
                 }
             } else {
-                this.pushError("Der rechte Operand der Operatoren 'in' und 'not in' muss eine Unterabfrage oder eine Liste sein.", "error", node.secondOperand.position);
+                this.pushError(SymbolResolverMessages.InNeedsSubqueryOrList(), "error", node.secondOperand.position);
             }
 
         }
@@ -891,7 +891,7 @@ export class SymbolResolver {
         if (astNode.table != null) {
             astNode.table.table = this.tables.find(t => t.identifier.toLowerCase() == astNode.table.identifier.toLocaleLowerCase());
             if (astNode.table.table == null) {
-                this.pushError("Die Tabelle " + astNode.table.identifier + " gibt es nicht.", "error", astNode.table.position);
+                this.pushError(SymbolResolverMessages.TableDoesntExist(astNode.table.identifier), "error", astNode.table.position);
             } else {
                 table = astNode.table.table;
                 symbolTable.storeTableSymbols(table);
@@ -922,7 +922,7 @@ export class SymbolResolver {
                 for (let columnNode of astNode.columnList) {
                     let column = table.columns.find(c => c.identifier.toLowerCase() == columnNode.identifier.toLowerCase());
                     if (column == null) {
-                        this.pushError("Die Tabelle " + table.identifier + " besitzt keine Spalte mit dem Bezeichner " + columnNode.identifier + ".", "error", columnNode.position);
+                        this.pushError(SymbolResolverMessages.TableHasNoColumn(table.identifier, columnNode.identifier), "error", columnNode.position);
                     } else {
                         columns.push(column);
                     }
@@ -943,16 +943,15 @@ export class SymbolResolver {
                 let table = selectTable;
                 if (table?.columns != null) {
                     if (columns.length != table.columns.length) {
-                        this.pushError("Die insert-Anweisung erwartet " + columns.length + " Werte je Datensatz, die select-Anweisung liefert aber " + table.columns.length + ".", "error", astNode.position);
+                        this.pushError(SymbolResolverMessages.InsertSelectColumnCount(columns.length, table.columns.length), "error", astNode.position);
                     } else {
                         for (let i = 0; i < columns.length; i++) {
                             let insertColumn = columns[i];
                             let selectColumn = table.columns[i];
                             if (insertColumn.type != null && selectColumn.type != null) {
                                 if (!selectColumn.type.canCastTo(insertColumn.type)) {
-                                    this.pushError("Der Datentyp " + selectColumn.type.toString() + " der "
-                                        + (i + 1) + "-ten Spalte des select-Terms kann nicht in den Datentyp " +
-                                        insertColumn.type.toString() + " der entsprechenden Spalte der insert-Anweisung umgewandelt werden.", "error", astNode.position);
+                                    this.pushError(SymbolResolverMessages.InsertSelectTypeMismatch(selectColumn.type.toString(), i + 1,
+                                        insertColumn.type.toString()), "error", astNode.position);
                                 }
                             }
                         }
@@ -964,7 +963,7 @@ export class SymbolResolver {
                 // Parse value lists
                 for (let valueList of astNode.values) {
                     if (valueList.length != columns.length && valueList.length > 0) {
-                        this.pushError("Erwartet werden " + columns.length + " Elemente, hier stehen aber " + valueList.length + " Elemente in der Liste.", "error", valueList[0].position);
+                        this.pushError(SymbolResolverMessages.InsertValueCount(columns.length, valueList.length), "error", valueList[0].position);
                     } else {
                         for (let i = 0; i < valueList.length; i++) {
                             let value = valueList[i];
@@ -975,28 +974,28 @@ export class SymbolResolver {
                             let destType = column.type.toString().toLocaleLowerCase();
                             if (value.constantType == TokenType.keywordNull) {
                                 if (!column.isNullable || column.notNull) {
-                                    this.pushError("Die Spalte " + column.identifier + " ist nicht nullable, daher kann null hier nicht eingefügt werden.", "error", value.position);
+                                    this.pushError(SymbolResolverMessages.ColumnNotNullable(column.identifier), "error", value.position);
                                 }
                             } else if (!value.sqlType.canCastTo(column.type)) {
-                                let error: string = "Der Wert " + value.constant + " vom Datentyp " + value.sqlType.toString() + " kann nicht in den Datentyp " + column.type.toString() + " der Spalte " + column.identifier + " umgewandelt werden.";
+                                let error: string = SymbolResolverMessages.ValueTypeMismatch(value.constant, value.sqlType.toString(), column.type.toString(), column.identifier);
 
-                                if (destType == "date") error += "<br><b>Tipp: </b>Datumswerte haben die Form 'yyyy-mm-dd', also z.B. '2022-06-15'.";
-                                if (destType == "datetime" || destType == "timestamp") error += "<br><b>Tipp: </b>Timestamps haben die Form 'yyyy-mm-dd hh:min:ss', also z.B. '2022-06-15 07:56:22'.";
+                                if (destType == "date") error += SymbolResolverMessages.DateHint();
+                                if (destType == "datetime" || destType == "timestamp") error += SymbolResolverMessages.TimestampHint();
 
                                 this.pushError(error, "error", value.position);
                             } else if (destType == "date") {
                                 if (!isDate(value.constant)) {
-                                    let error: string = `'${value.constant}' ist kein date-Wert.<br><b>Tipp: </b>Datumswerte haben die Form 'yyyy-mm-dd', also z.B. '2022-06-15'.`;
+                                    let error: string = SymbolResolverMessages.WrongValueFormat(value.constant, "date") + SymbolResolverMessages.DateHint();
                                     this.pushError(error, "error", value.position);
                                 }
                             } else if (destType == "datetime" || destType == "timestamp") {
                                 if (!isDateTime(value.constant)) {
-                                    let error: string = `'${value.constant}' ist kein ${destType}-Wert.<br><b>Tipp: </b>Timestamps haben die Form 'yyyy-mm-dd hh:min:ss', also z.B. '2022-06-15 07:56:22'.`;
+                                    let error: string = SymbolResolverMessages.WrongValueFormat(value.constant, destType) + SymbolResolverMessages.TimestampHint();
                                     this.pushError(error, "error", value.position);
                                 }
                             } else if (destType == "time") {
                                 if (!isTime(value.constant)) {
-                                    let error: string = `'${value.constant}' ist kein ${destType}-Wert.<br><b>Tipp: </b>Time-Werte haben die Form 'hh:min:ss', also z.B. '07:56:22'.`;
+                                    let error: string = SymbolResolverMessages.WrongValueFormat(value.constant, destType) + SymbolResolverMessages.TimeHint();
                                     this.pushError(error, "error", value.position);
                                 }
                             }

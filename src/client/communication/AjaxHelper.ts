@@ -80,7 +80,7 @@ export function ajax(url: string, request: any, successCallback: (response: any)
             showNetworkBusy(false);
 
             if (response.success != null && response.success == false || typeof (response) == "string" && response == '') {
-                let error = "Fehler bei der Bearbeitung der Anfrage"
+                let error = CommunicationMessages.errorProcessingRequest()
                 if (response.message != null) error = response.message;
                 if (response.error != null) error = response.error;
 
@@ -96,7 +96,7 @@ export function ajax(url: string, request: any, successCallback: (response: any)
         error: function (jqXHR, message) {
             showNetworkBusy(false);
             if (errorCallback) {
-                let statusText = "Server nicht erreichbar."
+                let statusText = CommunicationMessages.serverNotReachable()
                 if (jqXHR.status != 0) {
                     statusText = "" + jqXHR.status
                 }
@@ -212,7 +212,7 @@ export async function ajaxAsync(url: string, data: any): Promise<BaseResponse> {
         }
 
         if (obj == null) {
-            alert("Fehler beim Übertragen der Daten.");
+            alert(CommunicationMessages.errorTransferringData());
         }
         showNetworkBusy(false);
         return obj;
@@ -220,7 +220,7 @@ export async function ajaxAsync(url: string, data: any): Promise<BaseResponse> {
         showNetworkBusy(false);
         return {
             success: false,
-            message: "Es ist ein Fehler aufgetreten: " + exception
+            message: CommunicationMessages.errorOccurred(exception)
         }
     }
 }

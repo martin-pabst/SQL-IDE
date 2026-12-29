@@ -1,3 +1,5 @@
+import { LexerMessages } from "./LexerMessages.js";
+
 export enum TokenType {
     identifier,
     // constants
@@ -177,14 +179,15 @@ export enum TokenType {
     omittedeStatement
 }
 
+/** Texts depending on the language are getters, because the language may change after this module has been loaded. */
 export var TokenTypeReadable: {[tt: number]: string} = {
-    [TokenType.identifier]: "ein Bezeichner",
+    get [TokenType.identifier]() { return LexerMessages.Identifier() },
     // constants
-    [TokenType.integerConstant]: "eine Integer-Konstante",
-    [TokenType.floatingPointConstant]: "eine Fließkomma-Konstante",
-    [TokenType.booleanConstant]: "eine boolesche Konstante",
-    [TokenType.stringConstant]: "eine Zeichenketten-Konstante",
-    [TokenType.charConstant]: "eine char-Konstante",
+    get [TokenType.integerConstant]() { return LexerMessages.IntegerConstant() },
+    get [TokenType.floatingPointConstant]() { return LexerMessages.FloatingPointConstant() },
+    get [TokenType.booleanConstant]() { return LexerMessages.BooleanConstant() },
+    get [TokenType.stringConstant]() { return LexerMessages.StringConstant() },
+    get [TokenType.charConstant]() { return LexerMessages.CharConstant() },
     [TokenType.true]: "true",
     [TokenType.false]: "false",
     // keywords
@@ -321,19 +324,19 @@ export var TokenTypeReadable: {[tt: number]: string} = {
     [TokenType.pipe]: "|",
 
     // whitespace
-    [TokenType.space]: "ein Leerzeichen",
-    [TokenType.tab]: "ein Tabulatorzeichen",
+    get [TokenType.space]() { return LexerMessages.Space() },
+    get [TokenType.tab]() { return LexerMessages.Tab() },
 
     // newline
-    [TokenType.newline]: "ein Zeilenumbruch",
+    get [TokenType.newline]() { return LexerMessages.Newline() },
 
     // only lexer-internal
-    [TokenType.identifierChar]: "eines der Zeichen a..z, A..Z, _",  // none of the special chars above a..zA..Z_Äö...
+    get [TokenType.identifierChar]() { return LexerMessages.IdentifierChar() },  // none of the special chars above a..zA..Z_Äö...
 
     // Comment
-    [TokenType.comment]: "ein Kommentar",
+    get [TokenType.comment]() { return LexerMessages.Comment() },
 
-    [TokenType.endofSourcecode]: "das Ende des Programmes"
+    get [TokenType.endofSourcecode]() { return LexerMessages.EndOfProgram() }
 
 }
 

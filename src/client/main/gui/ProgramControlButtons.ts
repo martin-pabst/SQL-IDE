@@ -17,6 +17,7 @@
 
 import { MainBase } from "../MainBase.js";
 import jQuery from "jquery";
+import { GuiMessages } from "./language/GuiMessages.js";
 
 
 export class ProgramControlButtons {
@@ -35,24 +36,25 @@ export class ProgramControlButtons {
 
     constructor(private main: MainBase, private $buttonsContainer: JQuery<HTMLElement>) {
 
-        this.$buttonStart = jQuery('<div title="Start" class="img_start jo_button"></div>');
-        this.$buttonRollback = jQuery('<div title="Rollback" class="img_undo jo_button"></div>');
+        // registerAction sets the titles
+        this.$buttonStart = jQuery('<div class="img_start jo_button"></div>');
+        this.$buttonRollback = jQuery('<div class="img_undo jo_button"></div>');
 
         let am = this.main.getActionManager();
 
-        am.registerAction("execute", ['Strg + Enter'],
+        am.registerAction("execute", [`${GuiMessages.KeyCtrl()} + ${GuiMessages.KeyEnter()}`],
             () => {
                 if (am.isActive("execute")) {
 
                     this.main.getResultsetPresenter().executeSelectedStatements();
                 }
 
-            }, "SQL-Statement ausführen", this.$buttonStart
+            }, GuiMessages.ExecuteStatement(), this.$buttonStart
         );
 
         am.setActive('execute',false);
 
-        am.registerAction("rollback", ['Strg + LeftArrow'],
+        am.registerAction("rollback", [`${GuiMessages.KeyCtrl()} + ${GuiMessages.KeyArrowLeft()}`],
             () => {
                 if (am.isActive("rollback")) {
                     // ask for confirmation first (as the rollback button in tab Write History does);
@@ -62,7 +64,7 @@ export class ProgramControlButtons {
                         offset.top + this.$buttonRollback.outerHeight() + 2);
                 }
 
-            }, "Letztes schreibendes SQL-Statement rückgängig machen", this.$buttonRollback
+            }, GuiMessages.RollbackLastStatement(), this.$buttonRollback
         );
 
         am.setActive('rollback',false);

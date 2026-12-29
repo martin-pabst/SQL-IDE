@@ -36,7 +36,7 @@ export class RightDiv {
                 $wholeWindow.removeClass('img_whole-window-back');
                 $wholeWindow.addClass('img_whole-window');
                 jQuery('#controls').insertAfter(jQuery('#view-mode'));
-                $wholeWindow.attr('title', 'Auf Fenstergröße vergrößern');
+                $wholeWindow.attr('title', GuiMessages.EnlargeToWindow());
                 jQuery('.jo_graphics').trigger('sizeChanged');
             } else {
                 jQuery('#code').css('display', 'none');
@@ -46,7 +46,7 @@ export class RightDiv {
                 $wholeWindow.addClass('img_whole-window-back');
                 // that.adjustWidthToWorld();
                 jQuery('.jo_control-container').append(jQuery('#controls'));
-                $wholeWindow.attr('title', 'Auf normale Größe zurückführen');
+                $wholeWindow.attr('title', GuiMessages.BackToNormalSize());
                 jQuery('.jo_graphics').trigger('sizeChanged');
             }
         });

@@ -25,6 +25,8 @@ import { Module } from '../../compiler/parser/Module.js';
 import { GUIFile } from '../../compiler/parser/GUIFile.js';
 import { SymbolResolver } from '../../compiler/parser/SymbolResolver.js';
 import { TableEditorMessages } from './language/TableEditorMessages.js';
+import { GuiMessages } from "./language/GuiMessages.js";
+import { DatabaseMessages } from "./language/DatabaseMessages.js";
 
 type RuntimeError = {
     statement: SQLStatement,
@@ -65,7 +67,7 @@ export class ResultsetPresenter {
 
     constructor(private main: MainBase, private tabManager: TabManager) {
 
-        this.tab = new Tab('Results', "Ausgabe", ["jo_scrollable", "jo_editorFontSize", "jo_resultTab"])
+        this.tab = new Tab('Results', GuiMessages.Results(), ["jo_scrollable", "jo_editorFontSize", "jo_resultTab"])
         tabManager.addTab(this.tab);
         let $resultDiv = jQuery(this.tab.bodyDiv);
 
@@ -186,12 +188,12 @@ export class ResultsetPresenter {
         let database = workspace.database;
 
         if (hasDDLStatements && workspace.permissions <= 1) {
-            alert("Der Benutzer hat keine Berechtigung zum Ändern der Tabellenstruktur.");
+            alert(DatabaseMessages.noPermissionToChangeStructure());
             return;
         }
 
         if (hasWriteStatements && workspace.permissions == 0) {
-            alert("Der Benutzer hat keine Berechtigung zum Einfügen/Löschen/Ändern von Datensätzen.");
+            alert(DatabaseMessages.noPermissionToWrite());
             return;
         }
 
@@ -645,7 +647,7 @@ export class ResultsetPresenter {
 
         if (this.result == null) {
             this.$infoDiv.find('.jo_pagination_fromto').html('---');
-            this.$resultBody.html('Die Datenbank lieferte eine leere Ergebnistabelle.');
+            this.$resultBody.html(DatabaseMessages.emptyResult());
             return;
         }
 

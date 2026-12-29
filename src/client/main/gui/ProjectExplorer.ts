@@ -23,6 +23,8 @@ import type { IconButtonComponent } from '../../../tools/components/IconButtonCo
 import { DatabaseSettingsDialog } from './DatabaseSettingsDialog.js';
 import { Module } from '../../compiler/parser/Module.js';
 import { AccordionMessages } from '../../../tools/components/treeview/AccordionMessages.js';
+import { DatabaseMessages } from "./language/DatabaseMessages.js";
+import { TeacherExplorerMessages } from "./language/TeacherExplorerMessages.js";
 
 
 export class ProjectExplorer {
@@ -679,7 +681,7 @@ export class ProjectExplorer {
 
             if (ws.name == '_Prüfungen' && ws.readonly) {
                 node.renderCaptionAsHtml = true;
-                node.caption = '<span class="jo_explorer_pruefungCaption">Prüfungen</span>'
+                node.caption = `<span class="jo_explorer_pruefungCaption">${TeacherExplorerMessages.tests()}</span>`
                 node.readOnly = true;
             }
 
@@ -759,7 +761,7 @@ export class ProjectExplorer {
                 this.main.waitOverlay.hide();
                 if (callback) callback();
             } else {
-                this.main.waitOverlay.show("Bitte warten, initialisiere Datenbank ...");
+                this.main.waitOverlay.show(DatabaseMessages.initializing());
                 this.initializeDatabaseTool(w, callback)
             }
         };
@@ -767,7 +769,7 @@ export class ProjectExplorer {
         if (w == null) return;
 
         if (w.database == null) {
-            this.main.waitOverlay.show("Bitte warten, hole Datenbank vom Server ...");
+            this.main.waitOverlay.show(DatabaseMessages.fetchingFromServer());
 
             this.main.networkManager.fetchDatabase(w, callbackAfterDatabaseFetched);
         } else {

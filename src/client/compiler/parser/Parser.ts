@@ -5,6 +5,8 @@ import { AlterTableAction, AlterTableNode, ASTNode, BracketsNode, ColumnNode, Co
 import { CompletionHint, Module } from "./Module.js";
 import { AlterTableMessages } from "./AlterTableMessages.js";
 import { CreateTableMessages } from "./CreateTableMessages.js";
+import { LexerMessages } from "../lexer/LexerMessages.js";
+import { ParserMessages } from "./ParserMessages.js";
 import { ConstraintKind, getNamedConstraintsAndIndexes } from "./SQLiteTableDefinition.js";
 import { stringToLiteral } from "./SQLQuoting.js";
 import { isAggregateFunction } from "./SQLMethods.js";
@@ -55,7 +57,7 @@ export class Parser {
     endToken: Token = {
         position: { line: 0, column: 0, length: 1 },
         tt: TokenType.endofSourcecode,
-        value: "das Ende des Programms"
+        value: LexerMessages.EndOfProgram()
     };
 
     beginStatementKeywords = ["select", "insert into", "update", "create table", "create view", "delete from", "alter table", "drop table", "drop view"];
@@ -241,10 +243,10 @@ export class Parser {
             if (Array.isArray(tt)) {
                 expectedValuesArray = tt.map(token => TokenTypeReadable[token]);
                 let expectedTokens = expectedValuesArray.join(", ");
-                this.pushError("Erwartet wird eines der folgenden: " + expectedTokens + " - Gefunden wurde: " + TokenTypeReadable[this.tt], "error", position);
+                this.pushError(ParserMessages.OneOfTokensExpected(expectedTokens, TokenTypeReadable[this.tt]), "error", position);
             } else {
                 expectedValuesArray = [TokenTypeReadable[tt]];
-                this.pushError("Erwartet wird: " + TokenTypeReadable[tt] + " - Gefunden wurde: " + TokenTypeReadable[this.tt], "error", position);
+                this.pushError(ParserMessages.TokenExpected(TokenTypeReadable[tt], TokenTypeReadable[this.tt]), "error", position);
             }
 
             // if (!Array.isArray(tt) && tt != TokenType.identifier) {
@@ -414,8 +416,8 @@ export class Parser {
 
                 while (!this.isEnd() && beginStatementTokens.indexOf(this.tt) < 0) {
                     if ([TokenType.space, TokenType.newline].indexOf(this.tt) < 0 && firstBadToken) {
-                        this.pushError("Erwartet wird eines dieser Schlüsselwörter: " + beginStatementTokens.map(t => TokenTypeReadable[t]).join(", ")
-                            + "; Gefunden wurde: " + this.cct.value);
+                        this.pushError(ParserMessages.KeywordExpected(beginStatementTokens.map(t => TokenTypeReadable[t]).join(", "),
+                            this.cct.value));
                         firstBadToken = true;
                     }
                     this.nextToken();
@@ -458,7 +460,7 @@ export class Parser {
             case TokenType.keywordAlter:
                 return this.parseAlterTable();
             case TokenType.keywordCommit:
-                this.pushError("Die Anweisung commit ist unnötig, da jede Anweisung automatisch commited wird.", "info");
+                this.pushError(ParserMessages.CommitUnnecessary(), "info");
                 this.nextToken();
                 return null;
             // Omitted statements:
@@ -467,7 +469,7 @@ export class Parser {
             case TokenType.keywordUse:
                 return this.parseUse();
             case TokenType.keywordStart:
-                this.pushError("Die Anweisung 'start transaction' ist unnötig, da jede Anweisung automatisch commited wird.", "info");
+                this.pushError(ParserMessages.StartTransactionUnnecessary(), "info");
                 this.nextToken();
                 this.expect(TokenType.keywordTransaction, true);
                 return null;
@@ -480,8 +482,7 @@ export class Parser {
                 let s = TokenTypeReadable[this.tt];
                 if (s == null) s = "";
                 if (s != this.cct.value) s += "(" + this.cct.value + ")";
-                s += " wird hier nicht erwartet.";
-                this.pushError(s);
+                this.pushError(ParserMessages.NotExpectedHere(s));
                 this.nextToken();
                 break;
         }
@@ -501,7 +502,7 @@ export class Parser {
 
     parseSet(): OmittedStatementNode {
 
-        this.pushError("Das SET-Statement wird von SQLite nicht unterstützt. Diese Anweisung wird daher einfach überlesen.", "info");
+        this.pushError(ParserMessages.SetNotSupported(), "info");
 
         let node: OmittedStatementNode = {
             type: TokenType.omittedeStatement,
@@ -527,7 +528,7 @@ export class Parser {
 
     parseUse(): OmittedStatementNode {
 
-        this.pushError("Das USE-Statement wird von SQLite nicht unterstützt. Diese Anweisung wird daher einfach überlesen. Sie können eine andere Datenbank auswählen indem Sie in der Datenbankliste links darauf klicken.", "info");
+        this.pushError(ParserMessages.UseNotSupported(), "info");
 
         let node: OmittedStatementNode = {
             type: TokenType.omittedeStatement,
@@ -972,7 +973,7 @@ export class Parser {
         if (!this.expect(TokenType.keywordKey)) return;
         this.skip(TokenType.identifier);    // MySQL: optional index name
 
-        fki.columns = this.parseForeignKeyColumns(hintColumns, "Der Bezeichner der Fremdschlüsselspalte wird erwartet.");
+        fki.columns = this.parseForeignKeyColumns(hintColumns, ParserMessages.ForeignKeyColumnExpected());
         if (fki.columns == null) return;
         this.parseReferences(fki);
         return fki;
@@ -1005,7 +1006,7 @@ export class Parser {
         this.addCompletionHintHere(false, true, []);
 
         if (!this.comesToken(TokenType.identifier)) {
-            this.pushError("Der Bezeichner der referenzierten Tabelle wird erwartet.");
+            this.pushError(ParserMessages.ReferencedTableExpected());
             return;
         }
 
@@ -1018,7 +1019,7 @@ export class Parser {
 
 
         if (this.comesToken(TokenType.leftBracket)) {
-            fki.referencesColumns = this.parseForeignKeyColumns(fki.referencesTable, "Der Bezeichner der referenzierten Spalte wird erwartet.");
+            fki.referencesColumns = this.parseForeignKeyColumns(fki.referencesTable, ParserMessages.ReferencedColumnExpected());
             if (fki.referencesColumns == null) return;
 
             if (fki.referencesColumns.length != fki.columns.length) {
@@ -1072,7 +1073,7 @@ export class Parser {
                         fki[kind] += this.cct.value;
                         this.nextToken();
                     } else {
-                        this.pushError("Nach 'on delete/update set' wird 'null' oder 'default' erwartet.");
+                        this.pushError(ParserMessages.NullOrDefaultExpected());
                     }
                     break;
                 //@ts-ignore
@@ -1083,7 +1084,7 @@ export class Parser {
                     }
                     break;
                 default:
-                    this.pushError("Nach 'on delete/update' wird 'cascade', 'set null', 'set default' oder 'no action' erwartet.");
+                    this.pushError(ParserMessages.ForeignKeyActionExpected());
                     break;
 
             }
@@ -1213,7 +1214,7 @@ export class Parser {
             this.addCompletionHintHere(node.tableIdentifier, false, first ? [] : ['where'], 1, null, " = ");
             first = false;
             if (this.tt != TokenType.identifier) {
-                this.pushError("Hier wird der Bezeichner derjenigen Spalte der Tabelle " + node.tableIdentifier + " erwartet, deren Wert verändert werden soll.", "error");
+                this.pushError(ParserMessages.ColumnToUpdateExpected(node.tableIdentifier), "error");
                 break;
             }
 
@@ -1274,7 +1275,7 @@ export class Parser {
         }
 
         this.nextToken();
-        this.pushError("Die CREATE-DATABASE-Anweisung wird von der SQLite-Engine nicht unterstützt. Sie können eine neue Datenbank anlegen, indem Sie auf den entsprechenden Button oberhalb der Liste der Datenbanken (linke Seite des Fensters) klicken. Diese Anweisung wird überlesen.", "info");
+        this.pushError(ParserMessages.CreateDatabaseNotSupported(), "info");
         while (this.tt != TokenType.semicolon && this.tt != TokenType.endofSourcecode) {
             node.endPosition = this.getEndOfCurrentToken();
             this.nextToken();
@@ -1405,7 +1406,7 @@ export class Parser {
 
             switch (this.tt) {
                 case TokenType.keywordPrimary:
-                    if (primaryKeyAlreadyDefined) this.pushError("Je Tabelle darf nur ein einziger Primärschlüssel definiert werden.", "error", this.getCurrentPosition());
+                    if (primaryKeyAlreadyDefined) this.pushError(ParserMessages.OnlyOnePrimaryKeyDefinition(), "error", this.getCurrentPosition());
                     this.parsePrimaryKeyTerm(primaryKeyAlreadyDefined, node);
                     node.primaryKeyName = constraintName;
                     primaryKeyAlreadyDefined = true;
@@ -1431,7 +1432,7 @@ export class Parser {
                     primaryKeyAlreadyDefined = primaryKeyAlreadyDefined || columnNode.isPrimary;
                     break;
                 default:
-                    this.pushError(TokenTypeReadable[this.tt] + " wird hier nicht erwartet.", "error");
+                    this.pushError(ParserMessages.NotExpectedHere(TokenTypeReadable[this.tt]), "error");
                     break;
             }
             if (!this.comesToken(TokenType.comma)) {
@@ -1471,7 +1472,7 @@ export class Parser {
 
         for (let column of node.columnList) {
             if (column.isAutoIncrement && !(column.isPrimary || node.combinedPrimaryKeyColumns.indexOf(column.identifier) >= 0)) {
-                this.pushError("autoincrement gibt es nur bei Primärschlüsseln, d.h. es fehlt wahrscheinlich 'primary key'.", "warning", node.position);
+                this.pushError(ParserMessages.AutoincrementNeedsPrimaryKey(), "warning", node.position);
             }
         }
 
@@ -1484,7 +1485,7 @@ export class Parser {
 
     parsePrimaryKeyTerm(primaryKeyAlreadyDefined: boolean, node: CreateTableNode) {
         if (primaryKeyAlreadyDefined) {
-            this.pushError("Die Tabelle kann nur einen einzigen Primärschlüssel haben.");
+            this.pushError(ParserMessages.TableHasOnlyOnePrimaryKey());
         }
         this.nextToken(); // skip "primary"
         this.expect(TokenType.keywordKey, true);
@@ -1508,14 +1509,14 @@ export class Parser {
                         this.addCompletionHintHere(false, false, columns);
                     }
                 } else {
-                    this.pushError("Der Bezeichner einer Spalte wird erwartet. Gefunden wurde: " + this.cct.value);
+                    this.pushError(ParserMessages.ColumnIdentifierExpected(this.cct.value));
                     break;
                 }
             }
 
             this.expect(TokenType.rightBracket, true);
         } else {
-            this.pushError("( erwartet.");
+            this.pushError(ParserMessages.LeftBracketExpected());
         }
     }
 
@@ -1550,14 +1551,14 @@ export class Parser {
                         this.addCompletionHintHere(false, false, columns);
                     }
                 } else {
-                    this.pushError("Der Bezeichner einer Spalte wird erwartet. Gefunden wurde: " + this.cct.value);
+                    this.pushError(ParserMessages.ColumnIdentifierExpected(this.cct.value));
                     break;
                 }
             }
 
             this.expect(TokenType.rightBracket, true);
         } else {
-            this.pushError("( erwartet.");
+            this.pushError(ParserMessages.LeftBracketExpected());
         }
     }
 
@@ -1611,7 +1612,7 @@ export class Parser {
         this.addCompletionHintHere(false, false, datatypes);
 
         if (!this.expect([TokenType.identifier, TokenType.keywordEnum], false)) {
-            this.pushError("Erwartet wird ein Datentyp. Gefunden wurde: " + this.cct.value);
+            this.pushError(ParserMessages.DatatypeExpected(this.cct.value));
             return false;
         }
 
@@ -1664,7 +1665,7 @@ export class Parser {
 
             type = SQLBaseType.getBaseType(identifier);
             if (type == null) {
-                this.pushError("Erwartet wird ein Datentyp. Gefunden wurde: " + identifier);
+                this.pushError(ParserMessages.DatatypeExpected(identifier));
             }
             node.baseType = type;
             this.nextToken();
@@ -1681,13 +1682,13 @@ export class Parser {
                     this.nextToken();
                     //@ts-ignore
                     if (this.tt != TokenType.integerConstant) {
-                        this.pushError("Erwartet wird eine ganze Zahl, gefunden wurde: " + this.cct.value);
+                        this.pushError(ParserMessages.WholeNumberExpected(this.cct.value));
                         break;
                     }
                 }
 
                 if (type != null && node.parameters.length > type.parameterDescriptions.length) {
-                    this.pushError("Der Datentyp " + type.toString() + " hat höchstens " + type.parameterDescriptions.length + " Parameter.");
+                    this.pushError(ParserMessages.TooManyTypeParameters(type.toString(), type.parameterDescriptions.length));
                 }
 
                 this.expect(TokenType.rightBracket, true);
@@ -1700,7 +1701,7 @@ export class Parser {
                         break;
                     case "varchar":
                         node.parameters = [1];
-                        this.pushError("Hinter dem Datentyp varchar wird zwingend eine Längenangabe in Klammern erwartet, also z.B. varchar(30)", "error", identifierPos)
+                        this.pushError(ParserMessages.VarcharNeedsLength(), "error", identifierPos)
                         break;
                 }
             }
@@ -1724,7 +1725,7 @@ export class Parser {
 
         while ([TokenType.keywordOn, TokenType.keywordCharacter, TokenType.keywordComment, TokenType.keywordAutoincrement, TokenType.keywordKey, TokenType.keywordPrimary, TokenType.keywordUnique, TokenType.keywordNot, TokenType.keywordNull, TokenType.keywordReferences, TokenType.keywordCollate, TokenType.keywordDefault].indexOf(this.tt) >= 0) {
             if (alreadySeenKeywords.indexOf(this.tt) >= 0) {
-                this.pushError('Das Schlüsselwort ' + TokenTypeReadable[this.tt] + " darf bei der Definition einer Spalte nicht öfters als ein Mal vorkommen.");
+                this.pushError(ParserMessages.KeywordOnlyOnce(TokenTypeReadable[this.tt]));
             }
 
             alreadySeenKeywords.push(this.tt);
@@ -1740,7 +1741,7 @@ export class Parser {
                     }
                     break;
                 case TokenType.keywordKey:      // MySQL: abbreviation of primary key
-                    if (primaryKeyAlreadyDefined) this.pushError("In einer Tabelle darf es nur einen einzigen primary key geben.");
+                    if (primaryKeyAlreadyDefined) this.pushError(ParserMessages.OnlyOnePrimaryKeyInTable());
                     this.nextToken();
                     node.isPrimary = true;
                     break;
@@ -1753,7 +1754,7 @@ export class Parser {
                     this.nextToken();
                     break;
                 case TokenType.keywordPrimary:
-                    if (primaryKeyAlreadyDefined) this.pushError("In einer Tabelle darf es nur einen einzigen primary key geben.");
+                    if (primaryKeyAlreadyDefined) this.pushError(ParserMessages.OnlyOnePrimaryKeyInTable());
                     this.nextToken(); // skip "primary"
                     if (!this.expect(TokenType.keywordKey, true)) {
                         this.addCompletionHintHere(false, false, ["key"]);
@@ -1882,7 +1883,7 @@ export class Parser {
             node.columnsPosition = { line: node.table.position.line, column: node.table.position.column + node.table.position.length, length: 0 };
             this.nextToken();
         } else {
-            this.pushError("Hier wird der Bezeichner einer Tabelle erwartet. Gefunden wurde: " + this.cct.value, "error");
+            this.pushError(ParserMessages.TableIdentifierExpected(this.cct.value), "error");
         }
 
         if (this.tt == TokenType.leftBracket) {
@@ -1906,7 +1907,7 @@ export class Parser {
                     })
 
                 } else {
-                    this.pushError("Erwartet wird der Bezeichner einer Spalte. Gefunden wurde: " + this.cct.value, "error");
+                    this.pushError(ParserMessages.ColumnIdentifierExpected(this.cct.value), "error");
                 }
                 this.nextToken();
             }
@@ -1986,7 +1987,7 @@ export class Parser {
 
                 //@ts-ignore
                 if (insideListTokens.indexOf(this.tt) < 0) {
-                    this.pushError("Erwartet wird eine Konstante oder null. Gefunden wurde: " + this.cct.value, "error");
+                    this.pushError(ParserMessages.ConstantExpected(this.cct.value), "error");
                     this.nextToken();
                 } else {
                     line.push({
@@ -2000,7 +2001,7 @@ export class Parser {
             }
             this.expect(TokenType.rightBracket, true);
             if (line.length == 0) {
-                this.pushError("Eine Zeile kann nur dann in die Tabelle eingefügt werden, wenn sie mindestens einen Spaltenwert besitzt.", "error", leftBracketPosition);
+                this.pushError(ParserMessages.RowWithoutValues(), "error", leftBracketPosition);
             } else {
                 values.push(line);
             }
@@ -2360,7 +2361,7 @@ export class Parser {
         }
 
         if (columns.length == 0) {
-            this.pushError("Es fehlt die kommaseparierte Liste der gewünschten Spalten.", "error");
+            this.pushError(ParserMessages.ColumnListMissing(), "error");
         }
 
         return columns;
@@ -2567,7 +2568,7 @@ export class Parser {
 
                 return term;
             default:
-                this.pushError("Erwartet wird eine Variable, ein Methodenaufruf oder eine Konstante. Gefunden wurde: " + this.cct.value);
+                this.pushError(ParserMessages.TermExpected(this.cct.value));
                 return null;
         }
 
@@ -2695,7 +2696,7 @@ export class Parser {
                 this.nextToken();
                 //@ts-ignore
                 if (this.tt != TokenType.identifier) {
-                    this.pushError("Erwartet wird der Bezeichner eines Attributs oder einer Methode, gefunden wurde: " + this.cct.value);
+                    this.pushError(ParserMessages.AttributeOrMethodExpected(this.cct.value));
                     return term;
                 }
 

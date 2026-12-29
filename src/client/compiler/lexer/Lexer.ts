@@ -1,5 +1,6 @@
 import { TokenList, specialCharList, TokenType, Token, EscapeSequenceList, keywordList, TextPosition, TokenTypeReadable } from "./Token.js";
 import * as monaco from 'monaco-editor'
+import { LexerMessages } from "./LexerMessages.js";
 
 enum LexerState {
     number, identifier, stringConstant, characterConstant, multilineComment, EndoflineComment
@@ -303,7 +304,7 @@ export class Lexer {
             this.next();
         }
         if(this.currentChar == endChar){
-            this.pushError("Innerhalb eines in `` eingeschlossenen Bezeichners wurde das Ende der Datei erreicht.", s.length + 1, "error", line, column);
+            this.pushError(LexerMessages.EndOfFileInsideIdentifier(), s.length + 1, "error", line, column);
         } else {
             this.next(); // skip `
             this.pushToken(TokenType.identifier, s, line, column);
@@ -389,7 +390,7 @@ export class Lexer {
         if (char == "\\") {
             let escapeChar = EscapeSequenceList[this.nextChar];
             if (escapeChar == null) {
-                this.pushError('Die Escape-Sequenz \\' + this.nextChar + ' gibt es nicht.', 2);
+                this.pushError(LexerMessages.UnknownEscapeSequence(this.nextChar), 2);
                 if (this.nextChar != "'") {
                     char = this.nextChar;
                     this.next();
@@ -401,7 +402,7 @@ export class Lexer {
         }
         this.next();
         if (this.currentChar != "'") {
-            this.pushError("Das Ende der char-Konstante wird erwartet (').", 1);
+            this.pushError(LexerMessages.EndOfCharConstantExpected(), 1);
         } else {
             this.next();
         }
@@ -431,12 +432,12 @@ export class Lexer {
                             if(hex.length < 4) this.next();
                         }
                         if (hex.length < 4) {
-                            this.pushError('Unbekanntes Unicode-Zeichen: u' + hex, 1 + hex.length);
+                            this.pushError(LexerMessages.UnknownUnicodeCharacter(hex), 1 + hex.length);
                         } else {
                             char = String.fromCodePoint(parseInt(hex, 16));
                         }
                     } else {
-                        this.pushError('Die Escape-Sequenz \\' + this.nextChar + ' gibt es nicht.', 2);
+                        this.pushError(LexerMessages.UnknownEscapeSequence(this.nextChar), 2);
                     }
                 } else {
                     char = escapeChar;
@@ -449,7 +450,7 @@ export class Lexer {
                 }
                 // doubled quote inside the constant stands for one quote, which is appended below
             } else if (char == "\n" || char == endChar) {
-                this.pushError('Innerhalb einer String-Konstante wurde das Zeilenende erreicht.', text.length + 1, "error", line, column);
+                this.pushError(LexerMessages.EndOfLineInsideString(), text.length + 1, "error", line, column);
                 break;
             }
             text += char;
@@ -487,7 +488,7 @@ export class Lexer {
                 break;
             }
             if (char == endChar) {
-                this.pushError("Innerhalb eines Mehrzeilenkommentars (/*... */) wurde das Dateiende erreicht.", 1);
+                this.pushError(LexerMessages.EndOfFileInsideComment(), 1);
                 break;
             }
             if (char == "\n") {
@@ -578,7 +579,7 @@ export class Lexer {
             }
 
             if (radix != 10) {
-                this.pushError("Eine float/double-Konstante darf nicht mit 0, 0b oder 0x beginnen.", this.pos - posStart, "error", this.line, this.column - (this.pos - posStart));
+                this.pushError(LexerMessages.FloatConstantWithRadix(), this.pos - posStart, "error", this.line, this.column - (this.pos - posStart));
             }
 
         }
@@ -604,7 +605,7 @@ export class Lexer {
                 this.next();
             }
             if (radix != 10) {
-                this.pushError("Eine float/double-Konstante darf nicht mit 0, 0b oder 0x beginnen.", this.pos - posStart, "error", this.line, this.column - (this.pos - posStart));
+                this.pushError(LexerMessages.FloatConstantWithRadix(), this.pos - posStart, "error", this.line, this.column - (this.pos - posStart));
             }
             let exponentString = this.input.substring(posExponentStart, this.pos);
             exponent = Number.parseInt(exponentString);
@@ -614,7 +615,7 @@ export class Lexer {
             tt == TokenType.floatingPointConstant;
             this.next();
             if (radix != 10) {
-                this.pushError("Eine float/double-Konstante darf nicht mit 0, 0b oder 0x beginnen.", this.pos - posStart, "error", this.line, this.column - (this.pos - posStart));
+                this.pushError(LexerMessages.FloatConstantWithRadix(), this.pos - posStart, "error", this.line, this.column - (this.pos - posStart));
             }
         }
 
@@ -710,7 +711,7 @@ export function errorListToString(errorList: Error[]): string {
 
     for (let error of errorList) {
 
-        s += "Z " + error.position.line + ", S " + error.position.column + ": ";
+        s += LexerMessages.LineShort() + " " + error.position.line + ", " + LexerMessages.ColumnShort() + " " + error.position.column + ": ";
         s += error.text + "<br>";
 
     }

@@ -7,6 +7,7 @@ import { Main } from "../Main.js";
 import jQuery from "jquery";
 import type { GUIFile } from '../../compiler/parser/GUIFile.js';
 import { Tab, TabManager } from '../../../tools/TabManager.js';
+import { HomeworkMessages } from "./language/HomeworkMessages.js";
 
 type FileWithWorkspace = {
     file: GUIFile,
@@ -33,7 +34,7 @@ export class HomeworkManager {
 
 
     constructor(private main: Main, public tabManager: TabManager) {
-        this.tab = new Tab('Homework', "Hausaufgaben", ["jo_scrollable", "jo_editorFontSize", "jo_homeworkTab"])
+        this.tab = new Tab('Homework', HomeworkMessages.homework(), ["jo_scrollable", "jo_editorFontSize", "jo_homeworkTab"])
         tabManager.addTab(this.tab);
     }
 
@@ -56,7 +57,7 @@ export class HomeworkManager {
     }
 
     showHomeWorkRevisionButton() {
-        this.$showRevisionButton.text(this.showRevisionActive ? "Normalansicht" : "Korrekturen zeigen");
+        this.$showRevisionButton.text(this.showRevisionActive ? HomeworkMessages.normalView() : HomeworkMessages.showCorrections());
         this.$showRevisionButton.show();
     }
 
@@ -142,7 +143,7 @@ export class HomeworkManager {
 
         let that = this;
 
-        this.$homeworkTabLeft.append(makeDiv("", "jo_homeworkHeading", "Abgabetage:"));
+        this.$homeworkTabLeft.append(makeDiv("", "jo_homeworkHeading", HomeworkMessages.submissionDays()));
 
 
         daysWithModules.sort((a, b) => {
@@ -179,12 +180,12 @@ export class HomeworkManager {
 
     select(dwm: DayWithModules) {
         this.$homeworkTabRight.empty();
-        this.$homeworkTabRight.append(makeDiv("", "jo_homeworkHeading", "Abgegebene Dateien:"));
+        this.$homeworkTabRight.append(makeDiv("", "jo_homeworkHeading", HomeworkMessages.submittedFiles()));
         let that = this;
         dwm.modules.forEach(moduleWithWorkspace => {
-            let $div = jQuery(`<div class="jo_homeworkEntry">Workspace <span class="jo_homework-workspace">
-                    ${moduleWithWorkspace.workspace.name}</span>, Datei <span class="jo_homework-file">
-                    ${moduleWithWorkspace.file.name}</span> (Abgabe: ${moduleWithWorkspace.file.submitted_date} )</div>`);
+            let $div = jQuery(`<div class="jo_homeworkEntry">${HomeworkMessages.workspace()} <span class="jo_homework-workspace">
+                    ${moduleWithWorkspace.workspace.name}</span>, ${HomeworkMessages.file()} <span class="jo_homework-file">
+                    ${moduleWithWorkspace.file.name}</span> (${HomeworkMessages.submitted()} ${moduleWithWorkspace.file.submitted_date} )</div>`);
             that.$homeworkTabRight.append($div);
             $div.on("click", () => {
                     that.main.projectExplorer.setWorkspaceActive(moduleWithWorkspace.workspace);

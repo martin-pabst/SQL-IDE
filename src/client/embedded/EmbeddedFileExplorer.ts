@@ -16,12 +16,12 @@ export class EmbeddedFileExplorer {
         this.treeview = new Treeview(<HTMLDivElement>$fileListDiv[0], {
             captionLine: {
                 enabled: true,
-                text: "Dateien"
+                text: EmbeddedMessages.Files()
             },
             withSelection: true,
             selectMultiple: false,
             buttonAddElements: true,
-            buttonAddElementsCaption: "Dateien hinzufügen",
+            buttonAddElementsCaption: EmbeddedMessages.AddFiles(),
             buttonAddFolders: false,
             comparator: ((a, b) => a.name.localeCompare(b.name)),
             keyExtractor: (file) => file.id,
@@ -83,7 +83,7 @@ export class EmbeddedFileExplorer {
             return nodeToSelect.externalObject;
         } else {
             let editor = this.main.getMonacoEditor();
-            let model = monaco.editor.createModel("Keine Datei vorhanden.", "plaintext");
+            let model = monaco.editor.createModel(EmbeddedMessages.NoFile(), "plaintext");
             editor.setModel(model);
             // editor.setValue("Keine Datei vorhanden.");
             editor.updateOptions({ readOnly: true });

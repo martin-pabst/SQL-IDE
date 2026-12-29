@@ -11,6 +11,7 @@ import jQuery from "jquery";
 import * as monaco from 'monaco-editor'
 import type { GUIFile } from "../../compiler/parser/GUIFile.js";
 import type { Workspace } from "../../workspace/Workspace.js";
+import { EditorMessages } from "./language/EditorMessages.js";
 
 export type HistoryEntry = {
     file_id: number,
@@ -369,7 +370,7 @@ export class Editor {
             id: 'Find bracket',
 
             // A label of the action that will be presented to the user.
-            label: 'Finde korrespondierende Klammer',
+            label: EditorMessages.findBracket(),
 
             // An optional array of keybindings for the action.
             keybindings: [
@@ -398,7 +399,7 @@ export class Editor {
             id: 'Execute statement',
 
             // A label of the action that will be presented to the user.
-            label: 'SQL-Anweisung ausführen',
+            label: EditorMessages.executeStatement(),
 
             // An optional array of keybindings for the action.
             keybindings: [

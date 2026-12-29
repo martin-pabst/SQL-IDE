@@ -50,10 +50,10 @@
         <div id="loginformdiv">
             <div id="login-center">
                 <form>
-                    <input id="login-username" type="text" placeholder="Benutzername" spellcheck="false" tabindex="1">
-                    <input id="login-password" type="password" placeholder="Passwort" spellcheck="false" tabindex="2">
+                    <input id="login-username" type="text" placeholder="Benutzername" data-lm-placeholder="username" spellcheck="false" tabindex="1">
+                    <input id="login-password" type="password" placeholder="Passwort" data-lm-placeholder="password" spellcheck="false" tabindex="2">
                     <div id="login-message"></div>
-                    <div id="login-button" tabindex="3">Login</div>
+                    <div id="login-button" tabindex="3" data-lm="login">Login</div>
                 </form>
             </div>
         </div>
@@ -66,7 +66,7 @@
                 <a href="https://www.learn-sql.de/doku.php?id=sqlide:videotutorials:start" target="_blank">
                     <div class="jo_infodiv_box" id="jo_video_button">
                         <img src="assets/graphics/film.png" class="jo_infobox_leftimage" alt="">
-                        <div>Video-Tutorials zur SQL-IDE</div>
+                        <div data-lm="videoTutorials">Video-Tutorials zur SQL-IDE</div>
                     </div>
                 </a>
                 <!-- <div class="jo_infodiv_box" id="jo_testuser-login-button">
@@ -76,14 +76,14 @@
                 <a href="https://www.learnj.de/doku.php?id=ide:testlogins:start" target="_blank">
                     <div class="jo_infodiv_box" id="jo_testlogins">
                         <img src="assets/graphics/rocket.png" class="jo_infobox_leftimage" alt="">
-                        <div>Interesse?<br>(Test-)logins für Schulen</div>
+                        <div data-lm="testLogins">Interesse?<br>(Test-)logins für Schulen</div>
                     </div>
                 </a>
 
                 <a href="https://www.online-ide.de" target="_blank">
                     <div class="jo_infodiv_box" id="jo_java">
                         <img src="assets/graphics/learnj.png" class="jo_infobox_leftimage" alt="">
-                        <div>Hier geht's zur Java-IDE</div>
+                        <div data-lm="javaIDE">Hier geht's zur Java-IDE</div>
                     </div>
                 </a>
 
@@ -92,19 +92,19 @@
                 <a href="https://www.learn-sql.de" target="_blank">
                     <div class="jo_infodiv_box" id="jo_learnj">
                         <img src="assets/graphics/learnsql.png" class="jo_infobox_leftimage" alt="">
-                        <div>Interaktives SQL-Tutorial</div>
+                        <div data-lm="sqlTutorial">Interaktives SQL-Tutorial</div>
                     </div>
                 </a>
                 <a href="https://github.com/martin-pabst/SQL-IDE" target="_blank">
                     <div class="jo_infodiv_box" id="jo_embedded_ide">
                         <img src="assets/graphics/forkme_left_green_007200.png" class="jo_infobox_forkme" alt="">
-                        <div style="font-size: 16pt;">Embedded<br> SQL-IDE - auch für deine Homepage!</div>
+                        <div style="font-size: 16pt;" data-lm="embeddedIDE">Embedded<br> SQL-IDE - auch für deine Homepage!</div>
                     </div>
                 </a>
                 <a href="https://www.embed.learn-sql.de/createwrapper.html" target="_blank">
                     <div class="jo_infodiv_box" id="jo_moodle_mebis">
                         <img src="assets/graphics/moodle_mebis.png" class="jo_infobox_leftimage" alt="">
-                        <div style="font-size: 12pt;">SQL üben innerhalb von Moodle-/Mebis-Kursen</div>
+                        <div style="font-size: 12pt;" data-lm="moodle">SQL üben innerhalb von Moodle-/Mebis-Kursen</div>
                     </div>
                 </a>
             </div>
@@ -125,8 +125,8 @@
             </div>
             <div id="login-datenschutz">
                 <a href="https://www.learnj.de/doku.php?id=ide:datenschutzerklaerung"
-                    target="_blank">Datenschutzerklärung</a> -
-                <a href="https://www.learnj.de/doku.php?id=ide:impressum" target="_blank">Impressum</a>
+                    target="_blank" data-lm="privacyPolicy">Datenschutzerklärung</a> -
+                <a href="https://www.learnj.de/doku.php?id=ide:impressum" target="_blank" data-lm="imprint">Impressum</a>
             </div>
         </div>
     </div>
@@ -153,10 +153,12 @@
                         </div>
                         <div id="controls">
                         </div>
-                        <div id="buttonUserSettings" title="Benutzereinstellungen" style="margin-left: 32px"
+                        <div class="languageElement jo_button jo_active" title="Auswahl der Sprache" data-lm-title="chooseLanguage"
+                            style="margin-left: 32px"></div>
+                        <div id="buttonUserSettings" title="Benutzereinstellungen" data-lm-title="userSettings" style="margin-left: 10px"
                             class="img_user-outline jo_button jo_active"></div>
                         <span id="menupanel-username" style="user-select: none">Tina Test</span>
-                        <div id="buttonLogout" title="Logout" style="margin-left: 8px"
+                        <div id="buttonLogout" title="Logout" data-lm-title="logout" style="margin-left: 8px"
                             class="img_disconnect jo_button jo_active"></div>
                     </div>
                     <div id="diffEditor"></div>
@@ -177,7 +179,7 @@
 
                 <div class="jo_rightdiv-rightside-container">
                     <div class="img_whole-window jo_button jo_whole-window jo_active" alt="" style="margin-right: 8px;"
-                        title="Auf Fenstergröße erweitern"></div>
+                        title="Auf Fenstergröße vergrößern" data-lm-title="enlargeToWindow"></div>
                 </div>
 
                 <div class="jo_control-container"></div>

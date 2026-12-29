@@ -6,6 +6,7 @@ import { DatabaseTool } from "../client/sqljs-worker/DatabaseTools.js";
 import { Workspace } from "../client/workspace/Workspace.js";
 import pako from 'pako';
 import jQuery from "jquery";
+import { DatabaseMessages } from "../client/main/gui/language/DatabaseMessages.js";
 
 export class TemplateUploader {
 
@@ -20,7 +21,7 @@ export class TemplateUploader {
                 buffer = pako.deflate(buffer);
                 this.uploadIntern(buffer, workspace_id, reason, main, callback);
             }, (error) => {
-                alert("Fehler beim Hochladen der Datenbank: " + error)
+                alert(DatabaseMessages.errorUploading(error))
                 main.waitOverlay.hide();
             })
         } else {
@@ -63,7 +64,7 @@ export class TemplateUploader {
     private uploadIntern(buffer: Uint8Array, workspace_id: number,
         reason: "publishDatabaseAsTemplate" | "uploadBaseTemplateForWorkspace"| "distributeWorkspace",
         main: Main, callback: (response: UploadTemplateResponse) => void,
-        errorCallback: (message: string) => void = message => alert("Fehler beim Hochladen der Datenbank: " + message)) {
+        errorCallback: (message: string) => void = message => alert(DatabaseMessages.errorUploading(message))) {
 
         let headers: {[key: string]: string;} = { 'x-workspaceid': "" + workspace_id, "x-reason": reason };
         if(csrfToken != null) headers["x-token-pm"] = csrfToken;

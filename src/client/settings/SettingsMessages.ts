@@ -296,27 +296,32 @@ export class SettingsMessages {
 
     static ExplorerSettingsDescription = () => lm({
         'de': `Einstellungen für den Datei- und Workspaceexplorer (im Hauptfenster links).`,
-        'en': `Settings for file- and workspace explorer (in the main window on the left).`
+        'en': `Settings for file- and workspace explorer (in the main window on the left).`,
+        'fr': "Paramètres de l'explorateur de fichiers et d'espaces de travail (à gauche dans la fenêtre principale)."
     });
 
     static ExplorerFileOrderName = () => lm({
         'de': `Sortierung des Dateibaums`,
-        'en': `Order of file treeview`
+        'en': `Order of file treeview`,
+        'fr': "Ordre de l'arborescence des fichiers"
     });
 
     static ExplorerFileOrderDescription = () => lm({
         'de': `Hier können Sie einstellen, ob der Dateibaum grundsätzlich alphabetisch sortiert werden soll oder der Nutzer durch drag and drop eine davon abweichende Sortierung festlegen kann.`,
-        'en': `You can set here whether the file tree should be sorted alphabetically by default or whether the user can define a different sorting by drag and drop.`
+        'en': `You can set here whether the file tree should be sorted alphabetically by default or whether the user can define a different sorting by drag and drop.`,
+        'fr': "Ici, vous pouvez définir si l'arborescence des fichiers est toujours triée par ordre alphabétique ou si l'utilisateur peut définir un autre ordre par glisser-déposer."
     });
 
     static ExplorerDatabaseOrderName = () => lm({
         'de': `Sortierung des Datenbankbaums`,
-        'en': `Order of database treeview`
+        'en': `Order of database treeview`,
+        'fr': "Ordre de l'arborescence des bases de données"
     });
 
     static ExplorerDatabaseOrderDescription = () => lm({
         'de': `Hier können Sie einstellen, ob der Datenbankbaum grundsätzlich alphabetisch sortiert werden soll oder der Nutzer durch drag and drop eine davon abweichende Sortierung festlegen kann.`,
-        'en': `You can set here whether the database tree should be sorted alphabetically by default or whether the user can define a different sorting by drag and drop.`
+        'en': `You can set here whether the database tree should be sorted alphabetically by default or whether the user can define a different sorting by drag and drop.`,
+        'fr': "Ici, vous pouvez définir si l'arborescence des bases de données est toujours triée par ordre alphabétique ou si l'utilisateur peut définir un autre ordre par glisser-déposer."
     });
 
     static ExplorerOrderComparator = () => lm({
@@ -333,7 +338,8 @@ export class SettingsMessages {
 
     static ContextSensitiveHelpName = () => lm({
         'de': `Kontextsensitive Hilfe`,
-        'en': `Context-sensitive help`
+        'en': `Context-sensitive help`,
+        'fr': "Aide contextuelle"
     });
 
     static ContextSensitiveHelpDescription = () => lm({

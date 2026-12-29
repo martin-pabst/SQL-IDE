@@ -775,6 +775,14 @@ body .monaco-editor-hover .monaco-tokenized-source {
     -ms-user-select: none;
 }
 
+.jo_contextmenu_icon {
+    display: inline-block;
+    width: 16px;
+    height: 16px;
+    margin-right: 6px;
+    vertical-align: text-bottom;
+}
+
 .jo_contextmenu>div:hover {
     background-color: var(--contextmenu-hover-background);
     color: var(--contextmenu-hover-color);

@@ -1,5 +1,6 @@
 import jQuery from "jquery";
 import type { SerializedDatabaseDiagram } from "../main/gui/diagrams/DatabaseDiagram.js";
+import { CommunicationMessages } from "./CommunicationMessages.js";
 
 export type Application = 1 | 2;    // 1 == OnlineIDE, 2 == SQLIDE
 
@@ -845,10 +846,10 @@ export type UpdateWorkspaceOrderRequest = {
 
 export type PruefungState = "preparing" | "running" | "correcting" | "opening";
 export var PruefungCaptions: { [index: string]: string } = {
-    "preparing": "Vorbereitung",
-    "running": "Prüfung läuft",
-    "correcting": "Korrektur",
-    "opening": "Herausgabe"
+    get "preparing"() { return CommunicationMessages.testPreparing() },
+    get "running"() { return CommunicationMessages.testRunning() },
+    get "correcting"() { return CommunicationMessages.testCorrecting() },
+    get "opening"() { return CommunicationMessages.testOpening() }
 }
 
 export type PruefungStudentModeWithId = {

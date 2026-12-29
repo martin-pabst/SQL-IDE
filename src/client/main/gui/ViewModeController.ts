@@ -1,6 +1,7 @@
 import { Main } from "../Main";
 import { ViewMode } from "../../communication/Data";
 import jQuery from "jquery";
+import { GuiMessages } from "./language/GuiMessages";
 
 export class ViewModeController {
 
@@ -15,9 +16,10 @@ export class ViewModeController {
 
     constructor(private $buttonsContainer: JQuery<HTMLElement>, private main: Main) {
 
-        this.$buttonEditorFullscreen = jQuery('<div title="Editor in voller Breite" class="img_whole-window jo_button jo_active" style="padding: 1px; margin-right: 20px"></div>');
-        this.$buttonPresentationMode = jQuery('<div title="Präsentation (Beamer)" class="img_presentation-mode jo_button jo_active" syle="padding: 1px"></div>');
-        this.$buttonMonitorMode = jQuery('<div title="Monitor" class="img_monitor-mode jo_button jo_active" style="margin-left: 5px; padding: 1px"></div>');
+        // registerAction sets the titles
+        this.$buttonEditorFullscreen = jQuery('<div class="img_whole-window jo_button jo_active" style="padding: 1px; margin-right: 20px"></div>');
+        this.$buttonPresentationMode = jQuery('<div class="img_presentation-mode jo_button jo_active" syle="padding: 1px"></div>');
+        this.$buttonMonitorMode = jQuery('<div class="img_monitor-mode jo_button jo_active" style="margin-left: 5px; padding: 1px"></div>');
         $buttonsContainer.append(this.$buttonEditorFullscreen, this.$buttonPresentationMode, this.$buttonMonitorMode);
 
         this.$buttonMap = {
@@ -30,17 +32,17 @@ export class ViewModeController {
         am.registerAction("editor.fullwidth", [],
             () => {
                 this.toggleEditorFullwidth();
-            }, "Editor auf die volle Breite erweitern", this.$buttonEditorFullscreen);
+            }, GuiMessages.EditorFullWidth(), this.$buttonEditorFullscreen);
 
         am.registerAction("viewmode.presentation", [],
             () => {
                 this.setMode("presentation");
-            }, "Präsentationsansicht", this.$buttonPresentationMode);
+            }, GuiMessages.PresentationMode(), this.$buttonPresentationMode);
 
         am.registerAction("viewmode.monitor", [],
             () => {
                 this.setMode("monitor");
-            }, "Monitoransicht", this.$buttonMonitorMode);
+            }, GuiMessages.MonitorMode(), this.$buttonMonitorMode);
 
     }
 
@@ -48,14 +50,14 @@ export class ViewModeController {
         if(this.editorHasFullWidth){
             this.$buttonEditorFullscreen.removeClass('img_whole-window-back');
             this.$buttonEditorFullscreen.addClass('img_whole-window');
-            this.$buttonEditorFullscreen.attr('title', 'Editor in voller Breite');
+            this.$buttonEditorFullscreen.attr('title', GuiMessages.EditorFullWidth());
             jQuery('#rightdiv').show(600);
             jQuery('#leftpanel').show(600);
             jQuery('#controls').show();
         } else {
             this.$buttonEditorFullscreen.removeClass('img_whole-window');
             this.$buttonEditorFullscreen.addClass('img_whole-window-back');
-            this.$buttonEditorFullscreen.attr('title', 'Editor in normaler Breite');
+            this.$buttonEditorFullscreen.attr('title', GuiMessages.EditorNormalWidth());
             jQuery('#rightdiv').hide(600);
             jQuery('#leftpanel').hide(600);
             jQuery('#controls').hide();

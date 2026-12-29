@@ -3,6 +3,7 @@ import { WriteQueryListener } from "../main/gui/ResultsetPresenter.js";
 import { DatabaseTool } from "../sqljs-worker/DatabaseTools.js";
 import { EmbeddedIndexedDB } from "./EmbeddedIndexedDB.js";
 import { MainEmbedded } from "./MainEmbedded.js";
+import { DatabaseMessages } from "../main/gui/language/DatabaseMessages.js";
 
 
 export class WriteQueryManager implements WriteQueryListener {
@@ -64,7 +65,7 @@ export class WriteQueryManager implements WriteQueryListener {
             if (!this.atLeastOneExecuted) {
                 this.main.$databaseResetButton.fadeIn(200);
                 this.count = this.statementsToExecute.length;
-                this.main.waitOverlay.show("Schreibe lokale Datenbankänderungen ...");
+                this.main.waitOverlay.show(DatabaseMessages.writingLocalChanges());
             }
             this.main.waitOverlay.setProgress(Math.round(100 * (1 - this.statementsToExecute.length / this.count)) + " %")
             let statement = this.statementsToExecute.shift();

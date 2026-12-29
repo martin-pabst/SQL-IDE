@@ -22,7 +22,7 @@ export class HistoryViewer {
 
     constructor(private main: MainBase, private tabManager: TabManager) {
 
-        this.tab = new Tab('History', "Write History", ["jo_scrollable", "jo_historyTab"])
+        this.tab = new Tab('History', GuiMessages.WriteHistory(), ["jo_scrollable", "jo_historyTab"])
         tabManager.addTab(this.tab);
 
     }
@@ -72,7 +72,7 @@ export class HistoryViewer {
         this.panelEntries.forEach((pe, i) => {
             let isProtected = pe.index <= protectedCount;
             pe.$rollbackButton.toggleClass('jo_rollbackProtected', isProtected);
-            pe.$rollbackButton.attr('title', isProtected ? GuiMessages.RollbackProtected() : "Rollback");
+            pe.$rollbackButton.attr('title', isProtected ? GuiMessages.RollbackProtected() : GuiMessages.Rollback());
             pe.$rollbackButton.toggleClass('jo_active', i == 0 && canRollback);
         });
 
@@ -89,8 +89,8 @@ export class HistoryViewer {
             t += "...";
         }
         $text.text(t);
-        let $copybutton = <JQuery<HTMLDivElement>>jQuery(`<div class="img_copy jo_panelEntryCopyButton jo_active jo_button" title="In die Zwischenablage kopieren"></div>`)
-        let $rollbackbutton = <JQuery<HTMLDivElement>>jQuery(`<div class="img_undo jo_panelEntryRollbackButton jo_button" title="Rollback"></div>`)
+        let $copybutton = <JQuery<HTMLDivElement>>jQuery(`<div class="img_copy jo_panelEntryCopyButton jo_active jo_button" title="${GuiMessages.CopyToClipboard()}"></div>`)
+        let $rollbackbutton = <JQuery<HTMLDivElement>>jQuery(`<div class="img_undo jo_panelEntryRollbackButton jo_button" title="${GuiMessages.Rollback()}"></div>`)
         let that = this;
 
         $copybutton.on('click', () => {
@@ -122,11 +122,11 @@ export class HistoryViewer {
      */
     confirmAndRollback(x: number, y: number) {
         openContextMenu([{
-            caption: "Abbrechen",
+            caption: GuiMessages.Cancel(),
             callback: () => {
             }
         }, {
-            caption: "Ich bin mir sicher: rollback!",
+            caption: GuiMessages.SureRollback(),
             color: "#ff6060",
             callback: () => {
                 this.rollback();

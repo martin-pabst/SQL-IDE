@@ -26,7 +26,7 @@ export class Login {
         jQuery('#login').hide();
         jQuery('#main').css('visibility', 'visible');
 
-        jQuery('#bitteWartenText').html('Bitte warten ...');
+        jQuery('#bitteWartenText').html(LoginMessages.pleaseWait());
         jQuery('#bitteWarten').css('display', 'flex');
         this.sendLoginRequest(singleUseToken);
     }
@@ -104,7 +104,7 @@ export class Login {
             return;
         }
 
-        this.main.waitOverlay.show('Bitte warten, der letzte Bearbeitungsstand wird noch gespeichert ...');
+        this.main.waitOverlay.show(LoginMessages.pleaseWaitWhileSaving());
 
         if (this.main.workspacesOwnerId != this.main.user.id) {
             this.main.teacherExplorer.onHomeButtonClicked();
@@ -158,7 +158,7 @@ export class Login {
         ajax('login', loginRequest, (response: LoginResponse) => {
 
             if (!response.success) {
-                jQuery('#login-message').html('Fehler: Benutzername und/oder Passwort ist falsch.');
+                jQuery('#login-message').html(LoginMessages.wrongUsernameOrPassword());
             } else {
 
                 this.main.isProduction = response.isProduction;
@@ -181,7 +181,7 @@ export class Login {
 
                 jQuery('#login').hide();
 
-                this.main.waitOverlay.show('Bitte warten...');
+                this.main.waitOverlay.show(LoginMessages.pleaseWait());
 
                 let user: UserData = response.user;
 
@@ -242,7 +242,7 @@ export class Login {
                     }
 
                     PushClientManager.subscribe("logoutDueToMultipleLogin", () => {
-                        alert("Während einer laufenden Prüfung wurde ein zweiter Login mit dem gleichen Benutzer durchgeführt. Du wurdest ausgeloggt.");
+                        alert(LoginMessages.secondLoginDuringTest());
                         location.reload();
                     });
 
@@ -257,7 +257,7 @@ export class Login {
             }
 
         }, (errorMessage: string) => {
-            jQuery('#login-message').html('Login gescheitert: ' + errorMessage);
+            jQuery('#login-message').html(LoginMessages.loginFailed() + errorMessage);
             jQuery('#login-spinner>img').hide();
         }
         );

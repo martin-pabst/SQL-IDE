@@ -4,6 +4,7 @@ import { IndexDefinition, parseIndex } from "../compiler/parser/SQLiteTableDefin
 import jQuery from "jquery";
 import workerUrl from "./sqljsWorker?worker&url";
 import { WorkerSim } from "./sqljsWorkerSim.js";
+import { DatabaseMessages } from "../main/gui/language/DatabaseMessages.js";
 
 export type DatabaseDumpType = "binaryUncompressed" | "binaryCompressed" | "other";
 
@@ -84,7 +85,7 @@ export class DatabaseTool {
     initializeWorker(template: Uint8Array, queries: string[], callbackAfterInitializing?: (errors: string[]) => void,
         callbackAfterRetrievingStructure?: () => void) {
 
-        this.main.getWaitOverlay().show('Bitte warten, die Datenbank wird initialisiert...');
+        this.main.getWaitOverlay().show(DatabaseMessages.initializing());
 
         if (this.worker != null) {
             this.worker.terminate();
@@ -301,7 +302,7 @@ SELECT name, sql, tbl_name as indexed_table FROM sqlite_master WHERE type='index
 
         }, (error) => {
             console.log(error);
-            alert("Error retrieving database structure: " + error);
+            alert(DatabaseMessages.errorRetrievingStructure(error));
             that.databaseStructure = { tables: [] };
             callback(that.databaseStructure);
         });

@@ -3,39 +3,46 @@ import { lm } from "../../../../tools/language/LanguageManager";
 export class GradingManagerMessages {
     static evaluation = () => lm({
         'de': 'Bewertung',
-        'en': 'Evaluation'
+        'en': 'Evaluation',
+        'fr': "Évaluation"
     });
 
     static points = () => lm({
         'de': 'Punkte',
-        'en': 'Points'
+        'en': 'Points',
+        'fr': "Points"
     });
 
     static grade = () => lm({
         'de': 'Note',
-        'en': 'Grade'
+        'en': 'Grade',
+        'fr': "Note"
     });
 
     static attendance = () => lm({
         'de': 'Anwesend',
-        'en': 'Attendance'
+        'en': 'Attendance',
+        'fr': "Présent(e)"
     });
 
     static yes = () => lm({
         'de': `Ja`,
-        'en': `yes`
+        'en': `yes`,
+        'fr': "Oui"
     });
 
     static no = () => lm({
         'de': `Nein`,
-        'en': `no`
+        'en': `no`,
+        'fr': "Non"
     });
     
     
 
     static remark = () => lm({
         'de': 'Bemerkung',
-        'en': 'Remark'
+        'en': 'Remark',
+        'fr': "Remarque"
     });
 
 }

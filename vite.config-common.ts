@@ -17,7 +17,7 @@ while(hour.length  < 2) hour = "0" + hour;
 let minute = "" + d.getMinutes();
 while(minute.length < 2) minute = "0" + minute;
 
-const buildDate = curr_date + "." + curr_month + "." + curr_year + ", " + hour + ":" + minute + " Uhr";
+const buildDate = curr_date + "." + curr_month + "." + curr_year + ", " + hour + ":" + minute;
 
 
 

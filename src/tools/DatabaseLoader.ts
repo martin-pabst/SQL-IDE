@@ -4,6 +4,7 @@ import { MySqlImporter } from "./MySqlImporter.js";
 import jQuery from "jquery";
 import pako from 'pako'
 import { WaitOverlay } from "../client/main/gui/WaitOverlay.js";
+import { DatabaseMessages } from "../client/main/gui/language/DatabaseMessages.js";
 
 export type LoadableDatabase = {
     binDump?: Uint8Array<ArrayBuffer>,
@@ -25,7 +26,7 @@ export class DatabaseFetcher {
         let templateDump: Uint8Array<ArrayBuffer> = await this.fetchTemplateFromCache(urlWithoutProtocol);
         if (templateDump != null) {
             if (DatabaseTool.getDumpType(templateDump) == "binaryCompressed") {
-                waitOverlay.show("Datenbank aus Cache wird entpackt...");
+                waitOverlay.show(DatabaseMessages.unpackingFromCache());
                 templateDump = pako.inflate(templateDump);
                 waitOverlay.hide();
             }
@@ -51,7 +52,7 @@ export class DatabaseFetcher {
     }
 
     async loadSqLiteDump(url: string, waitOverlay: WaitOverlay): Promise<LoadableDatabase> {
-        waitOverlay.show("Datenbank wird geladen...");
+        waitOverlay.show(DatabaseMessages.loading());
         return new Promise((resolve, reject) => {
 
             jQuery.ajax({
@@ -63,7 +64,7 @@ export class DatabaseFetcher {
                     let db = new Uint8Array(response);
                     // @ts-ignore
                     if (DatabaseTool.getDumpType(db) == "binaryCompressed") {
-                        waitOverlay.show("Datenbank wird entpackt...");
+                        waitOverlay.show(DatabaseMessages.unpacking());
                         db = pako.inflate(db);
                     }
                     waitOverlay.hide();

@@ -1,5 +1,6 @@
 import { Main } from "../Main.js";
 import jQuery from "jquery";
+import { HelperMessages } from "./language/HelperMessages.js";
 
 export type HelperDirection = "top" | "bottom" | "left" | "right";
 
@@ -86,37 +87,24 @@ export class Helper {
 
             switch (id) {
                 case "newDatabaseHelper":
-                    text = `Es gibt noch keine Datenbank. <br> Nutzen Sie den Button
-                        <span class='img_add-database jo_inline-image'></span> um eine Datenbank anzulegen.
-                        `;
+                    text = HelperMessages.newDatabase();
                     direction = "left";
                     break;
-                    case "newSQLFileHelper":
-                        text = `Es gibt noch keine Datei mit SQL-Anweisungen. <br> Nutzen Sie den Button 
-                            <span class='img_add-file jo_inline-image'></span> um eine neue Datei anzulegen.
-                            `;
-                        direction = "left";
-                        break;
+                case "newSQLFileHelper":
+                    text = HelperMessages.newSQLFile();
+                    direction = "left";
+                    break;
                 case "homeButtonHelper":
-                    text = "Mit dem Home-Button <span class='img_home jo_inline-image'></span> können Sie wieder zu Ihren eigenen Workspaces wechseln.";
+                    text = HelperMessages.homeButton();
                     direction = "top";
                     $element = jQuery('.img_home');
                     break;
                 case "playButtonHelper":
-                    text = `Mit dem "Start-Button"
-                        (<span class='img_start jo_inline-image'></span>) 
-                        oder der Tastenkombination &lt;Strg&gt;&nbsp;+&nbsp&lt;Enter&gt; 
-                        wird die Anweisung ausgeführt, in der der Cursor gerade steht. 
-                        <br> Wollen Sie mehrere Anweisungen hintereinander ausführen, so markieren 
-                        Sie alle Anweisungen und klicken Sie dann auf <span class='img_start jo_inline-image'></span>
-                        oder drücken Sie  &lt;Strg&gt;&nbsp;+&nbsp&lt;Enter&gt;. `;
+                    text = HelperMessages.playButton();
                     direction = "top";
                     break;
-                case "consoleHelper": 
-                    text=`
-                        Hier können Sie Anweisungen oder Terme eingeben, die nach Bestätigung mit der Enter-Taste ausgeführt/ausgewertet werden. Das Ergebnis sehen Sie im Bereich über der Eingabezeile. <br>
-                        Falls das Programm gerade pausiert (z.B. bei Ausführung in Einzelschritten) können Sie auch auf die Variablen des aktuellen Sichtbarkeitsbereiches zugreifen.
-                    `;
+                case "consoleHelper":
+                    text = HelperMessages.console();
                     direction = "bottom";
             }
 

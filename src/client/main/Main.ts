@@ -36,6 +36,7 @@ import { PushClientManager } from "../communication/pushclient/PushClientManager
 import type { GUIFile } from "../compiler/parser/GUIFile.js";
 import type { Settings } from "../settings/Settings.js";
 import { WindowStateManager } from "./gui/WindowStateManager.js";
+import { LanguageManager } from "../../tools/language/LanguageManager.js";
 
 export class Main implements MainBase {
 
@@ -73,6 +74,8 @@ export class Main implements MainBase {
 
     themeManager: ThemeManager;
 
+    languagemanager: LanguageManager;
+
     rightDiv: RightDiv;
 
     viewModeController: ViewModeController;
@@ -99,6 +102,9 @@ export class Main implements MainBase {
 
         checkIfMousePresent();
 
+        this.languagemanager = new LanguageManager(this, document.body);
+        this.languagemanager.initBeforeLogin();
+
         this.login = new Login(this);
 
         let singleUseToken = findGetParameter("singleUseToken");
@@ -117,27 +123,15 @@ export class Main implements MainBase {
         this.actionManager = new ActionManager(null, this);
         this.actionManager.init();
 
-        this.bottomDiv = new BottomDiv(this, jQuery('#bottomdiv-outer>.jo_bottomdiv-inner'), jQuery('body'), true, false);
-        this.networkManager = new NetworkManager(this, this.bottomDiv.$updateTimer);
-
         let sliders = new Sliders(this);
         sliders.initSliders();
-
-        this.rightDiv = new RightDiv(this, jQuery('#rightdiv-inner'));
-        this.databaseExplorer = new DatabaseExplorer(this, this.rightDiv.$dbTreeDiv);
 
         this.checkStartupComplete();
 
         this.themeManager = new ThemeManager(document.body);
         this.themeManager.switchTheme("dark");  // ViewModeController switches to the user's theme after login
 
-        this.viewModeController = new ViewModeController(jQuery("#view-mode"), this);
-
         this.semicolonAngel = new SemicolonAngel(this);
-
-        new ProgramControlButtons(this, jQuery('#controls'));
-
-        // this.resultsetPresenter = new ResultsetPresenter(this, jQuery('.jo_bottomdiv-inner'));
 
         this.notifier = new NewNotifier(this);
 
@@ -392,7 +386,23 @@ export class Main implements MainBase {
         return this.settings;
     }
 
+    /**
+     * Builds the GUI. This isn't possible before login, because the language is one of the user's settings.
+     */
     startupAfterLogin() {
+        this.languagemanager.initAfterLogin();
+
+        this.bottomDiv = new BottomDiv(this, jQuery('#bottomdiv-outer>.jo_bottomdiv-inner'), jQuery('body'), true, false);
+        this.networkManager = new NetworkManager(this, this.bottomDiv.$updateTimer);
+
+        this.rightDiv = new RightDiv(this, jQuery('#rightdiv-inner'));
+        this.databaseExplorer = new DatabaseExplorer(this, this.rightDiv.$dbTreeDiv);
+
+        this.viewModeController = new ViewModeController(jQuery("#view-mode"), this);
+        new ProgramControlButtons(this, jQuery('#controls'));
+
+        this.bottomDiv.initGUI();
+
         this.mainMenu = new MainMenu(this);
         this.projectExplorer = new ProjectExplorer(this, jQuery('#leftpanel>.jo_projectexplorer'));
         this.projectExplorer.initGUI();

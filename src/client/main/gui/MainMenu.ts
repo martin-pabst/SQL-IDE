@@ -57,22 +57,22 @@ export class MainMenu {
         let mainMenu: Menu = {
             items: [
                 {
-                    identifier: "Datei", subMenu:
+                    identifier: MainMenuMessages.File(), subMenu:
                     {
                         items: [
                             {
-                                identifier: "Speichern und Beenden",
+                                identifier: MainMenuMessages.SaveAndExit(),
                                 action: () => { jQuery('#buttonLogout').trigger("click"); }
                             },
                             {
-                                identifier: "Alle Datenbanken exportieren...", action: async () => {
+                                identifier: MainMenuMessages.ExportAllDatabases(), action: async () => {
                                     let databases = await new AllDatabaseExporterImporter().saveAllWorkspacesToZipFile(this.main);
                                     let blob = <Uint8Array<ArrayBuffer>>await databases.generateAsync({ type: "uint8array" });
-                                    downloadFile(new Blob([blob]), "AlleDatenbanken.zip", true);
+                                    downloadFile(new Blob([blob]), MainMenuMessages.AllDatabasesFilename(), true);
                                     let ws = this.main.getCurrentWorkspace();
                                     this.main.currentWorkspace = null;
                                     this.main.projectExplorer.setWorkspaceActive(ws, true);
-                                    alert('Alle Datenbanken wurden erfolgreich exportiert und als Zip-Datei heruntergeladen.');
+                                    alert(MainMenuMessages.AllDatabasesExported());
                                 }
                             }
 
@@ -80,41 +80,41 @@ export class MainMenu {
                     }
                 },
                 {
-                    identifier: "Bearbeiten", subMenu:
+                    identifier: MainMenuMessages.Edit(), subMenu:
                     {
                         items: [
-                            { identifier: "Rückgängig (Strg + z)", action: () => { editor.trigger(".", "undo", {}); } },
-                            { identifier: "Wiederholen (Strg + y)", action: () => { editor.trigger(".", "redo", {}); } },
+                            { identifier: MainMenuMessages.Undo(), action: () => { editor.trigger(".", "undo", {}); } },
+                            { identifier: MainMenuMessages.Redo(), action: () => { editor.trigger(".", "redo", {}); } },
                             { identifier: "-" },
-                            { identifier: "Kopieren (Strg + c)", action: () => { editor.getAction("editor.action.clipboardCopyAction").run(); } },
-                            { identifier: "Ausschneiden (Strg + x)", action: () => { editor.getAction("editor.action.clipboardCutAction").run(); } },
-                            { identifier: "Nach oben kopieren (Alt + Shift + Pfeil rauf)", action: () => { editor.getAction("editor.action.copyLinesUpAction").run(); } },
-                            { identifier: "Nach unten kopieren (Alt + Shift + Pfeil runter)", action: () => { editor.getAction("editor.action.copyLinesDownAction").run(); } },
-                            { identifier: "Nach oben verschieben (Alt + Pfeil rauf)", action: () => { editor.getAction("editor.action.moveLinesUpAction").run(); } },
-                            { identifier: "Nach unten verschieben (Alt + Pfeil runter)", action: () => { editor.getAction("editor.action.moveLinesDownAction").run(); } },
+                            { identifier: MainMenuMessages.Copy(), action: () => { editor.getAction("editor.action.clipboardCopyAction").run(); } },
+                            { identifier: MainMenuMessages.Cut(), action: () => { editor.getAction("editor.action.clipboardCutAction").run(); } },
+                            { identifier: MainMenuMessages.CopyUp(), action: () => { editor.getAction("editor.action.copyLinesUpAction").run(); } },
+                            { identifier: MainMenuMessages.CopyDown(), action: () => { editor.getAction("editor.action.copyLinesDownAction").run(); } },
+                            { identifier: MainMenuMessages.MoveUp(), action: () => { editor.getAction("editor.action.moveLinesUpAction").run(); } },
+                            { identifier: MainMenuMessages.MoveDown(), action: () => { editor.getAction("editor.action.moveLinesDownAction").run(); } },
                             { identifier: "-" },
-                            { identifier: "Suchen... (Strg + f)", action: () => { editor.getAction("actions.find").run(); } },
-                            { identifier: "Ersetzen... (Strg + h)", action: () => { editor.getAction("editor.action.startFindReplaceAction").run(); } },
+                            { identifier: MainMenuMessages.Find(), action: () => { editor.getAction("actions.find").run(); } },
+                            { identifier: MainMenuMessages.Replace(), action: () => { editor.getAction("editor.action.startFindReplaceAction").run(); } },
                             { identifier: "-" },
-                            { identifier: "Aus-/Einkommentieren (Strg + #)", action: () => { editor.getAction("editor.action.commentLine").run(); } },
-                            { identifier: "Dokument formatieren (Alt + Shift + f)", action: () => { editor.getAction("editor.action.formatDocument").run(); } },
+                            { identifier: MainMenuMessages.ToggleComment(), action: () => { editor.getAction("editor.action.commentLine").run(); } },
+                            { identifier: MainMenuMessages.FormatDocument(), action: () => { editor.getAction("editor.action.formatDocument").run(); } },
                             { identifier: "-" },
-                            { identifier: "Finde zugehörige Klammer (Strg + k)", action: () => { editor.getAction("editor.action.jumpToBracket").run(); } },
+                            { identifier: MainMenuMessages.FindBracket(), action: () => { editor.getAction("editor.action.jumpToBracket").run(); } },
                             { identifier: "-" },
-                            { identifier: "Alles zusammenfalten", action: () => { editor.getAction("editor.foldAll").run(); } },
-                            { identifier: "Alles auffalten", action: () => { editor.getAction("editor.unfoldAll").run(); } },
+                            { identifier: MainMenuMessages.FoldAll(), action: () => { editor.getAction("editor.foldAll").run(); } },
+                            { identifier: MainMenuMessages.UnfoldAll(), action: () => { editor.getAction("editor.unfoldAll").run(); } },
                             { identifier: "-" },
                             {
-                                identifier: "Vorschlag auslösen (Strg + Leertaste)", action: () => {
+                                identifier: MainMenuMessages.TriggerSuggest(), action: () => {
                                     editor.focus();
                                     setTimeout(() => {
                                         editor.getAction("editor.action.triggerSuggest").run();
                                     }, 200);
                                 }
                             },
-                            { identifier: "Parameterhilfe (Strg + Shift + Leertaste)", action: () => { editor.getAction("editor.action.triggerParameterHints").run(); } },
+                            { identifier: MainMenuMessages.ParameterHints(), action: () => { editor.getAction("editor.action.triggerParameterHints").run(); } },
                             {
-                                identifier: "Gehe zur Definition (Strg + Click)", action: () => {
+                                identifier: MainMenuMessages.GotoDefinition(), action: () => {
                                     editor.focus();
                                     setTimeout(() => {
                                         editor.getAction("editor.action.revealDefinition").run();
@@ -126,21 +126,21 @@ export class MainMenu {
                     }
                 },
                 {
-                    identifier: "Ansicht", subMenu:
+                    identifier: MainMenuMessages.View(), subMenu:
                     {
                         items: [
                             {
-                                identifier: "Theme",
+                                identifier: MainMenuMessages.Theme(),
                                 subMenu: {
                                     items: [
                                         {
-                                            identifier: "Dark",
+                                            identifier: MainMenuMessages.ThemeDark(),
                                             action: () => {
                                                 that.switchTheme("dark");
                                             }
                                         },
                                         {
-                                            identifier: "Light",
+                                            identifier: MainMenuMessages.ThemeLight(),
                                             action: () => {
                                                 that.switchTheme("light");
                                             }
@@ -149,7 +149,7 @@ export class MainMenu {
                                 }
                             },
                             { identifier: "-" },
-                            { identifier: "Hoher Kontrast im Editor ein/aus", action: () => { editor.getAction("editor.action.toggleHighContrast").run(); } },
+                            { identifier: MainMenuMessages.HighContrast(), action: () => { editor.getAction("editor.action.toggleHighContrast").run(); } },
                             { identifier: "-" },
                             {
                                 identifier: GuiMessages.LinebreakOnOff(), action: () => {
@@ -159,17 +159,17 @@ export class MainMenu {
                                 }
                             },
                             { identifier: "-" },
-                            { identifier: "Zoom normal", action: () => { this.main.editor.setFontSize(14); } },
+                            { identifier: MainMenuMessages.ZoomNormal(), action: () => { this.main.editor.setFontSize(14); } },
 
                         ]
                     }
                 },
                 {
-                    identifier: "Datenbank", subMenu:
+                    identifier: MainMenuMessages.Database(), subMenu:
                     {
                         items: [
                             {
-                                identifier: "Neue Datenbank anlegen...", action: () => {
+                                identifier: MainMenuMessages.NewDatabase(), action: () => {
                                     let owner_id: number = that.main.user.id;
                                     if (that.main.workspacesOwnerId != null) {
                                         owner_id = that.main.workspacesOwnerId;
@@ -178,29 +178,29 @@ export class MainMenu {
                                     new NewDatabaseDialog(that.main, owner_id, null).open();
                                 }
                             },
-                            { identifier: "Einstellungen...", action: () => { this.main.projectExplorer.showSettings(this.main.currentWorkspace) } },
+                            { identifier: MainMenuMessages.DatabaseSettings(), action: () => { this.main.projectExplorer.showSettings(this.main.currentWorkspace) } },
                             {
-                                identifier: "Export als Binärdump (.sqLite-File)...", action: () => {
+                                identifier: MainMenuMessages.ExportBinaryDump(), action: () => {
                                     new DatabaseImportExport().saveToFile(this.main.getDatabaseTool());
                                 }
                             },
                             {
-                                identifier: "Aktuellen Zustand als Vorlage hochladen...", action: () => {
+                                identifier: MainMenuMessages.UploadAsTemplate(), action: () => {
                                     let currentWorkspace = this.main.currentWorkspace;
                                     if (currentWorkspace == null) {
-                                        alert('Es ist kein Workspace ausgewählt.');
+                                        alert(MainMenuMessages.NoWorkspaceSelected());
                                         return;
                                     }
                                     if (currentWorkspace.database.owner_id != this.main.user.id) {
-                                        alert('Die Datenbank gehört einer anderen Benutzerin/einem anderen Benutzer. Sie kann daher nicht als Vorlage hochgeladen werden.');
+                                        alert(MainMenuMessages.DatabaseBelongsToOtherUser());
                                         return;
                                     }
                                     if (currentWorkspace.database.published_to == 0) {
-                                        alert('Die Datenbank ist noch nicht für andere Benutzer/innen veröffentlicht, daher kann sie nicht als Vorlage hochgeladen werden. \nDie Möglichkeit zum Veröffentlichen finden Sie unter Datenbank->Einstellungen.');
+                                        alert(MainMenuMessages.DatabaseNotPublished());
                                         return;
                                     }
                                     new TemplateUploader().uploadCurrentDatabase(currentWorkspace.id, this.main, null, "publishDatabaseAsTemplate",
-                                        () => { alert('Der aktuelle Zustand der Datenbank wurde erfolgreich als Vorlage hochgeladen.') });
+                                        () => { alert(MainMenuMessages.TemplateUploaded()) });
                                 }
                             },
                             { identifier: TemplateMessages.editTemplates(), action: () => { new EditTemplatesDialog(this.main).open(); } },
@@ -209,11 +209,11 @@ export class MainMenu {
                     }
                 },
                 {
-                    identifier: "Hilfe", subMenu:
+                    identifier: MainMenuMessages.Help(), subMenu:
                     {
                         items: [
                             {
-                                identifier: "Passwort ändern...", action: () => {
+                                identifier: MainMenuMessages.ChangePassword(), action: () => {
                                     let passwordChanger = new PasswordChanger(this.main);
                                     passwordChanger.open();
                                 }
@@ -223,19 +223,19 @@ export class MainMenu {
                                 link: "shortcuts.html?lang=" + language
                             },
                             {
-                                identifier: "Über die Online-IDE...",
+                                identifier: MainMenuMessages.About(),
                                 link: "https://www.learnj.de/doku.php?id=javaonline:ueber"
                             },
                             {
-                                identifier: "Impressum...",
+                                identifier: MainMenuMessages.Imprint(),
                                 link: "https://www.learnj.de/doku.php?id=ide:impressum"
                             },
                             {
-                                identifier: "Datenschutzerklärung...",
+                                identifier: MainMenuMessages.PrivacyPolicy(),
                                 link: "https://www.learnj.de/doku.php?id=ide:datenschutzerklaerung"
                             },
                             {
-                                identifier: "<div class='jo_menu_version'>" + "Version " + APP_VERSION + " (" + BUILD_DATE + ")</div>",
+                                identifier: "<div class='jo_menu_version'>" + MainMenuMessages.Version() + " " + APP_VERSION + " (" + BUILD_DATE + ")</div>",
                                 noHoverAnimation: true
                             }
 

@@ -8,6 +8,7 @@ import * as monaco from 'monaco-editor'
 import type { GUIFile } from "../../compiler/parser/GUIFile.js";
 import { Tab, type TabManager } from "../../../tools/TabManager.js";
 import '/assets/css/errortab.css'
+import { GuiMessages } from "./language/GuiMessages.js";
 
 
 export class ErrorManager {
@@ -27,7 +28,7 @@ export class ErrorManager {
         this.minimapColor["warning"] = "#cca700";
         this.minimapColor["info"] = "#75beff";
 
-        this.tab = new Tab('Errors', "Fehler", ["jo_scrollable", "jo_editorFontSize", "jo_errorsTab"])
+        this.tab = new Tab('Errors', GuiMessages.Errors(), ["jo_scrollable", "jo_editorFontSize", "jo_errorsTab"])
         tabManager.addTab(this.tab);
         this.$errorDiv = jQuery(this.tab.bodyDiv);
     }
@@ -152,7 +153,7 @@ export class ErrorManager {
         }
 
         if (!hasErrors && this.$errorDiv.length > 0) {
-            this.$errorDiv.append(jQuery('<div class="jo_noErrorMessage">Keine Fehler gefunden :-)</div>'));
+            this.$errorDiv.append(jQuery(`<div class="jo_noErrorMessage">${GuiMessages.NoErrors()}</div>`));
         }
 
         this.registerLightbulbOnClickFunctions();
@@ -179,13 +180,13 @@ export class ErrorManager {
     processError(error: Error, m: Module, $errorDivs: JQuery<HTMLElement>[]) {
 
         let $div = jQuery('<div class="jo_error-line"></div>');
-        let $lineColumn = jQuery('<span class="jo_error-position">[Z&nbsp;<span class="jo_linecolumn">' + error.position.line + '</span>' +
-            ' Sp&nbsp;<span class="jo_linecolumn">' + error.position.column + '</span>]</span>:&nbsp;');
+        let $lineColumn = jQuery('<span class="jo_error-position">[' + GuiMessages.LineShort() + '&nbsp;<span class="jo_linecolumn">' + error.position.line + '</span>' +
+            ' ' + GuiMessages.ColumnShort() + '&nbsp;<span class="jo_linecolumn">' + error.position.column + '</span>]</span>:&nbsp;');
         let category = "";
         switch (error.level) {
             case "error": break;
-            case "warning": category = '<span class="jo_warning_category">Warnung: </span>'; break;
-            case "info": category = '<span class="jo_info_category">Info: </span>'; break;
+            case "warning": category = `<span class="jo_warning_category">${GuiMessages.Warning()} </span>`; break;
+            case "info": category = `<span class="jo_info_category">${GuiMessages.Info()} </span>`; break;
         }
         let $message = jQuery('<div class="jo_error-text">' + category + error.text + "</div>");
 

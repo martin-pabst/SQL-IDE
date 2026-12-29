@@ -27,7 +27,7 @@ npx tsc                # type check only (noEmit is set in tsconfig.json)
 
 ### Entry points and the `MainBase` abstraction
 - `index.html` → `src/client/main/IDEStarter.ts` → `Main` (full IDE: login, workspaces, server sync, teacher features)
-- `embedded.html` → `src/client/embedded/EmbeddedStarter.ts` → one `MainEmbedded` per `.sql-online` div; per-instance config comes from the `data-sql-online` attribute (`databaseURL`, `enableFileAccess`, `withFileList`, ...)
+- `embedded.html` → `src/client/embedded/EmbeddedStarter.ts` → one `MainEmbedded` per `.sql-online` div; per-instance config comes from the `data-sql-online` attribute (`databaseURL`, `enableFileAccess`, `withFileList`, `language`, ...)
 
 `Main` and `MainEmbedded` both implement the `MainBase` interface (`src/client/main/MainBase.ts`). Shared components (compiler, editor, `DatabaseTool`, `ResultsetPresenter`, `DatabaseExplorer`, ...) depend only on `MainBase` and use `isEmbedded()` where behavior differs. If you add a method to `MainBase`, implement it in both classes.
 
@@ -70,7 +70,12 @@ UI strings live in `*Messages.ts` classes as lazy functions:
 ```ts
 static Settings = () => lm({ "de": "Einstellungen", "en": "Settings", "fr": "Paramètres" })
 ```
-Call them (`MainMenuMessages.Settings()`) at render time so the current language applies. `lm`/`le` live in `src/tools/language/LanguageManager.ts`. German is the default language. New strings need at least `de` and `en`.
+Call them (`MainMenuMessages.Settings()`) at render time so the current language applies. `lm`/`le` live in `src/tools/language/LanguageManager.ts`. German is the default language. New strings need `de`, `en` and `fr`. Maps with texts which are filled at module load need functions or getters as values, because the language isn't known at that time.
+
+- **Full IDE:** the language is part of the user's gui state (`GuiState.language`, stored on the server in `sql_gui_state`). `LanguageManager` handles the flag button left of the user icon. A newly chosen language is saved at once but gets active with the next login. Therefore `Main.startupAfterLogin()` builds all panels after login: don't create GUI with texts before `languagemanager.initAfterLogin()`. The login page uses the language used last in this browser (localStorage), then the browser's language.
+- **Texts in `index.html`:** attributes `data-lm`, `data-lm-title`, `data-lm-placeholder` with keys from `src/tools/language/StaticTexts.ts`.
+- **Embedded:** configuration parameter `language` (`'de'`, `'en'` or `'fr'`, default `'de'`). It applies to all embedded IDEs of the page.
+- `node src/development/FindUntranslatedTexts.js missing` lists `lm`/`le` calls without all three languages (exit code 1 if there are any). Without `missing` it lists strings which might be hard-coded texts (with many false positives).
 
 ### UI
 jQuery and w2ui, plus custom components in `src/tools/` (`components/treeview`, `TabManager`, `GUIButton`, ...). CSS lives in `assets/css/` and is imported from the starter files. Sample databases for templates/embedded demos are in `public/assets/databases/`.

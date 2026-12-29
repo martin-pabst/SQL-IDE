@@ -561,7 +561,7 @@ export class TreeviewNode<E, K> {
                     deleteAction();
                 }
 
-            }, "Löschen");
+            }, TreeviewMessages.delete());
         }
 
         this.adjustLeftMarginToDepth();
@@ -572,7 +572,7 @@ export class TreeviewNode<E, K> {
         if (isIPad() && !this.isRootNode()) {
             this.addIconButton("img_ellipsis", (object, node, event) => {
                 this.contextmenuHandler(event);
-            }, "Kontextmenü aufrufen", true)
+            }, TreeviewMessages.openContextMenu(), true)
         }
 
     }
