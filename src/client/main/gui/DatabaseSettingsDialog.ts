@@ -1,212 +1,134 @@
+import { clear, h } from "../../../tools/HtmlBuilder.js";
 import { copyTextToClipboard } from "../../../tools/HtmlTools.js";
 import { TemplateUploader } from "../../../tools/TemplateUploader.js";
-import { Workspace } from "../../workspace/Workspace.js";
-import { Main } from "../Main.js";
-import jQuery from "jquery";
+import type { GetDatabaseSettingsResponse, Secrets } from "../../communication/Data.js";
+import type { Workspace } from "../../workspace/Workspace.js";
+import type { Main } from "../Main.js";
+import { FullPageView } from "./FullPageView.js";
+import { DatabaseDialogMessages as Messages } from "./language/DatabaseDialogMessages.js";
+import { TemplateMessages } from "./language/TemplateMessages.js";
 
-export class DatabaseSettingsDialog {
+/**
+ * Properties of the workspace's database and access codes for other users. Users who must not change the settings only
+ * see name, owner and description.
+ */
+export class DatabaseSettingsDialog extends FullPageView {
 
-    $dialog: JQuery<HTMLElement>;
+    #contentDiv: HTMLDivElement;
 
-    constructor(private main: Main, private workspace: Workspace) {
-        this.init();
+    constructor(main: Main, private workspace: Workspace) {
+        super(main, Messages.settingsTitle(), "jo_databaseSettings");
+        this.headingButtons.append(this.button(Messages.close(), "default", () => this.close()));
+        this.#contentDiv = h("div", { class: "jo_fpv_centered jo_scrollable" });
+        this.body.append(this.#contentDiv);
     }
 
-    init() {
-        this.$dialog = jQuery('#dialog');
-        jQuery('#main').css('visibility', 'hidden');
-
-        this.$dialog.append(jQuery(
-            `<div class="jo_ds_heading">Datenbank-Einstellungen</div>
-            <div style="width: 100%; padding-left: 10px; box-sizing: border-box">
-                <div class="jo_ds_settings" style="margin-left: 0px">
-                <div class="jo_ds_settings_caption">Name der Datenbank:</div><div><input class="dialog-input jo_databasename" value="Neue Datenbank"></input></div>
-                </div>
-
-                <div class="jo_ds_settings_caption"> Eigentümer/in: <span class='jo_ds_settings_owner' style='font-weight: normal' ></span></div>
-                <div class="jo_ds_settings_caption" style="margin-top: 20px">
-                <div class="jo_ds_settings_caption" style="margin-top: 20px">
-                    Beschreibung:
-                </div>
-                <div>
-                    <textarea class="jo_ds_settings_description" maxlength="5000"></textarea>
-                </div>
-
-                <div id="jo_ds_ownerSettings">
-                <div class="jo_ds_settings_caption" style="margin-top: 20px">
-                    Zugriffscodes für andere Benutzer:
-                    </div>
-                                    
-                    <div>
-                        <table class="jo_ds_secret_table">
-                        <tr>
-                            <td>Nur Lesen:</td><td class="jo_ds_secret jo_ds_secret_read"></td><td id="copySecretTdread"></td><td><button class="jo_small_button jo_button_code_read">Neuen Code generieren</button></td>
-                        <tr>
-                            <td>Lesen und schreiben:</td><td class="jo_ds_secret jo_ds_secret_write"></td><td id="copySecretTdwrite"></td><td><button class="jo_small_button jo_button_code_write">Neuen Code generieren</button></td>
-                        </tr>
-                        <tr>
-                            <td>Lesen, schreiben und Struktur verändern:</td><td class="jo_ds_secret jo_ds_secret_ddl"></td><td id="copySecretTdddl"></td><td><button class="jo_small_button jo_button_code_ddl">Neuen Code generieren</button></td>
-                        </tr>
-                        </table>
-                    </div>
-
-
-                    <div class="jo_ds_settings_caption" style="margin-top: 20px">
-                    Datenbank freigeben als Vorlage für andere Benutzer:
-                    </div>
-
-                    <fieldset id="jo_ds_publishedTo">
-                        <input type="radio" id="b0" name="publishedFilter" value="0" checked="checked"><label for="b0">Keine Freigabe</label>
-                        <input type="radio" id="b1" name="publishedFilter" value="1"><label for="b1">Freigabe für meine Klasse(n)</label>
-                        <input type="radio" id="b2" name="publishedFilter" value="2" style="visibility: none"><label id="lb2" for="b2" style="visibility: none">Freigabe für meine Schule</label>
-                        <input type="radio" id="b3" name="publishedFilter" value="3" style="visibility: none"><label id="lb3" for="b3" style="visibility: none">Freigabe für alle Schulen</label>
-                    </fieldset>
-
-                    <div class="jo_ds_settings_caption" style="margin-top: 5px">
-                    Wichtiger Hinweis:
-                    </div>
-                    <div style="font-weight: normal">
-                    Beim erstmaligen Freigeben wird der aktuelle Zustand der Datenbank als Vorlage für andere Benutzer/innen hochgeladen und bereitgestellt. Änderungen, die danach 
-                    in der Datenbank vorgenommen werden, werden nur dann in die Vorlage integriert, wenn explizit "Datenbank -> Aktuellen Zustand als Vorlage hochladen" aufgerufen wird.
-                    </div>
-                </div>
-            </div>
-
-
-             <div class="dialog-buttonRow jo_ds_buttonRow">
-                <button id="jo_ds_cancel_button">Abbrechen</button>
-                <button id="jo_ds_save_button">Speichern</button>
-             </div>
-            `
-        ));
-
-
-        let that = this;
-        this.$dialog.css('visibility', 'visible');
-
-        if (!this.main.user.is_teacher) {
-            jQuery('#b2').next().remove();
-            jQuery('#b2').remove();
-        }
-
-        if (!(this.main.user.is_admin || this.main.user.username == 'DB-Vorlagen')) {
-            jQuery('#b3').next().remove();
-            jQuery('#b3').remove();
-        }
-
-        jQuery('#jo_ds_cancel_button').on('click', () => { this.showMainWindow(); });
-        jQuery('#jo_ds_save_button').on('click', () => {
-            this.saveNameAndPublishedTo();
-        })
-
-        this.setValues();
-
-        ["read", "write", "ddl"].forEach(kind => {
-            jQuery('.jo_button_code_' + kind).on('pointerdown', () => {
-                that.main.networkManager.setNewSecret(that.workspace.id, kind, (secret) => {
-                    jQuery('.jo_ds_secret_' + kind).text(secret);
-                })
-            })
-            let $copyButton = jQuery('<button class="jo_small_button jo_copy_secret_button jo_active">Kopieren</button>')
-            jQuery('#copySecretTd' + kind).append($copyButton);
-            $copyButton.on('pointerdown', () => {
-                copyTextToClipboard(jQuery('.jo_ds_secret_' + kind).text());
-            })
-        })
-
-
+    protected onOpen() {
+        this.#contentDiv.textContent = Messages.loading();
+        this.main.networkManager.getDatabaseSettings(this.workspace.id, response => this.#render(response),
+            message => {
+                clear(this.#contentDiv);
+                this.showMessage(Messages.error(message), true);
+            });
     }
 
-    saveNameAndPublishedTo() {
-        let published_to = 0;
-        jQuery('#jo_ds_publishedTo').find('input').each((n, element) => {
-            let $element = jQuery(element);
-            //@ts-ignore
-            if (<HTMLInputElement>element.checked) {
-                published_to = Number.parseInt(<string>$element.attr('value'));
-            }
-        })
+    #render(response: GetDatabaseSettingsResponse) {
+        // these values may have been changed since the database was loaded, e.g. by the school admin
+        let database = this.workspace.database;
+        database.name = response.name ?? database.name;
+        database.description = response.description ?? database.description;
+        database.published_to = response.publishedTo;
 
-        let newName = <string>jQuery('.jo_databasename').val();
-        let newDescription = <string>jQuery('.jo_ds_settings_description').val();
+        clear(this.#contentDiv);
+        this.#contentDiv.append(this.#createPropertiesCard(response));
+        if (response.secrets != null) this.#contentDiv.append(this.#createSecretsCard(response.secrets));
+    }
 
-        this.workspace.name = newName;
-        let node = this.main.projectExplorer.workspaceTreeview.findNodeByElement(this.workspace);
-        if(node) node.caption = newName;
-        this.workspace.saved = false;
+    #createPropertiesCard(response: GetDatabaseSettingsResponse): HTMLDivElement {
+        let database = this.workspace.database;
+        let mayEdit = response.secrets != null;
+
+        let nameInput = h("input", { type: "text", class: "jo_fpv_input", value: database.name, maxLength: 80, readOnly: !mayEdit });
+        let descriptionInput = h("textarea", { class: "jo_fpv_input", rows: 6, maxLength: 5000, readOnly: !mayEdit });
+        descriptionInput.value = database.description ?? "";
+
+        let ownerText = response.owner;
+        if (mayEdit && !response.userIsOwner) ownerText += " " + Messages.ownerWithoutWorkspace();
+
+        let card = this.card(Messages.properties(),
+            this.labeled(Messages.name(), nameInput),
+            this.labeled(Messages.description(), descriptionInput),
+            h("div", { class: "jo_fpv_label" },
+                h("span", { text: Messages.owner() }),
+                h("div", { class: "jo_fpv_value", text: ownerText })));
+
+        if (!mayEdit) return card;
+
+        let publishedToSelect = h("select", { class: "jo_fpv_input" });
+        let maxPublishedTo = this.#maxPublishedTo();
+        for (let value of [0, 1, 2, 3]) {
+            if (value > maxPublishedTo && value != response.publishedTo) continue;
+            publishedToSelect.append(h("option", { value: String(value), text: TemplateMessages.publishedToOption(value, response.userIsOwner) }));
+        }
+        publishedToSelect.value = String(response.publishedTo);
+
+        card.append(
+            this.labeled(Messages.publishAsTemplate(), publishedToSelect),
+            h("div", { class: "jo_fpv_note", text: Messages.publishHint() }),
+            h("div", { class: "jo_fpv_cardButtons" }, this.button(Messages.save(), "primary",
+                () => this.run(() => this.#save(nameInput.value.trim(), Number.parseInt(publishedToSelect.value), descriptionInput.value)))));
+        return card;
+    }
+
+    /** same rules as on the server */
+    #maxPublishedTo(): number {
+        let user = this.main.user;
+        if (user.is_admin || user.username == 'DB-Vorlagen') return 3;
+        if (user.is_schooladmin || user.is_teacher) return 2;
+        return 1;
+    }
+
+    #createSecretsCard(secrets: Secrets): HTMLDivElement {
+        let rows = (<const>["read", "write", "ddl"]).map(kind => {
+            let code = h("code", { class: "jo_fpv_secret", text: secrets[kind] });
+            let copyButton = this.button(Messages.copy(), "default", () => {
+                copyTextToClipboard(code.textContent);
+                this.showMessage(Messages.copied());
+            });
+            let newCodeButton = this.button(Messages.newCode(), "default", () => this.run(async () => {
+                code.textContent = await new Promise<string>((resolve, reject) =>
+                    this.main.networkManager.setNewSecret(this.workspace.id, kind, resolve, message => reject(new Error(message))));
+            }));
+            return [h("span", { text: Messages.secretKind(kind) }), code, copyButton, newCodeButton];
+        });
+
+        return this.card(Messages.accessCodes(),
+            h("div", { class: "jo_fpv_note", text: Messages.accessCodesHint() }),
+            h("div", { class: "jo_fpv_secrets" }, ...rows.flat()));
+    }
+
+    async #save(name: string, publishedTo: number, description: string) {
+        if (name == "") throw new Error(Messages.nameMissing());
+
+        await new Promise<void>((resolve, reject) => this.main.networkManager.setNameAndPublishedTo(this.workspace.id,
+            name, publishedTo, description, resolve, message => reject(new Error(message))));
 
         let database = this.workspace.database;
+        let publishedForTheFirstTime = database.published_to == 0 && publishedTo > 0;
 
-        this.main.networkManager.setNameAndPublishedTo(this.workspace.id,
-            newName, published_to, newDescription,
-            () => {
-                this.workspace.name = newName;
-                if (database.published_to == 0 && published_to > 0) {
-                    new TemplateUploader().uploadCurrentDatabase(this.workspace.id, this.main, null, "publishDatabaseAsTemplate");
-                }
-                database.name = newName;
-                database.published_to = published_to;
-                database.description = newDescription;
-                this.showMainWindow();
-            })
-    }
+        this.workspace.name = name;
+        this.workspace.saved = false;
+        let node = this.main.projectExplorer.workspaceTreeview.findNodeByElement(this.workspace);
+        if (node) node.caption = name;
 
-    setValues() {
-        jQuery('.jo_databasename').val(this.workspace.database.name);
-        this.main.networkManager.getDatabaseSettings(this.workspace.id, (response) => {
+        database.name = name;
+        database.published_to = publishedTo;
+        database.description = description;
 
-            // these values may have been changed since the database was loaded, e.g. by the school admin
-            let database = this.workspace.database;
-            database.name = response.name ?? database.name;
-            database.description = response.description ?? database.description;
-            database.published_to = response.publishedTo;
-            jQuery('.jo_databasename').val(database.name);
-
-            let ownerText: string = response.owner;
-            if (!response.userIsOwner && response.secrets != null) ownerText += " (hat aber keinen mit der Datenbank verbundenen Workspace)";
-
-            jQuery('.jo_ds_settings_owner').text(ownerText);
-
-            ["read", "write", "ddl"].forEach(kind => {
-                let secret: string = "---";
-                if (response.secrets != null) secret = response.secrets[kind];
-                jQuery('.jo_ds_secret_' + kind).text(secret);
-            });
-            if (this.main.user.is_admin || this.main.user.username == 'DB-Vorlagen') {
-                jQuery('#b3').css('visibility', 'visible');
-                jQuery('#lb3').css('visibility', 'visible');
+        this.close(() => {
+            if (publishedForTheFirstTime) {
+                new TemplateUploader().uploadCurrentDatabase(this.workspace.id, this.main, null, "publishDatabaseAsTemplate");
             }
-            if (this.main.user.is_schooladmin) {
-                jQuery('#b2').css('visibility', 'visible');
-                jQuery('#lb2').css('visibility', 'visible');
-            }
-            // jQuery('#jo_ds_publishedTo input').attr('checked', '');
-            jQuery('#b' + response.publishedTo).prop('checked', true);
-
-            jQuery('#jo_upload_db').prop('checked', response.publishedTo != 0);
-
-            jQuery('.jo_ds_settings_description').val(this.workspace.database.description);
-
-            if (response.secrets == null) {
-                this.$dialog.find('input, textarea').attr('readonly', '').css('background-color', '#888');
-                this.$dialog.find('#jo_ds_ownerSettings').hide();
-                this.$dialog.find('#jo_ds_save_button').hide();
-            } else {
-                this.$dialog.find('input, textarea').removeAttr('readonly').css('background-color', '#fff');;
-                this.$dialog.find('#jo_ds_ownerSettings').show();
-                this.$dialog.find('#jo_ds_save_button').show();
-            }
-
-
-        })
+        });
     }
-
-    showMainWindow() {
-        jQuery('#main').css('visibility', 'visible');
-        this.$dialog.css('visibility', 'hidden');
-        this.$dialog.empty();
-    }
-
-
-
 }

@@ -223,26 +223,29 @@ export class NetworkManager {
     }
 
 
-    getDatabaseSettings(workspace_id: number, callback: (response: GetDatabaseSettingsResponse) => void) {
+    getDatabaseSettings(workspace_id: number, callback: (response: GetDatabaseSettingsResponse) => void,
+        errorCallback: (message: string) => void) {
         let request: GetDatabaseSettingsRequest = {
             workspaceId: workspace_id
         };
         ajax("getDatabaseSettings", request, (response: GetDatabaseSettingsResponse) => {
             callback(response);
-        }, (message) => { alert(message) })
+        }, errorCallback)
     }
 
-    setNewSecret(workspace_id: number, kind: string, callback: (secret: string) => void) {
+    setNewSecret(workspace_id: number, kind: string, callback: (secret: string) => void,
+        errorCallback: (message: string) => void) {
         let request: SetDatabaseSecretRequest = {
             workspaceId: workspace_id,
             secretKind: kind
         };
         ajax("setNewSecret", request, (response: SetDatabaseSecretResponse) => {
             callback(response.secret);
-        }, (message) => { alert(message) })
+        }, errorCallback)
     }
 
-    setNameAndPublishedTo(workspace_id: number, name: string, published_to: number, description: string, callback: () => void) {
+    setNameAndPublishedTo(workspace_id: number, name: string, published_to: number, description: string, callback: () => void,
+        errorCallback: (message: string) => void) {
         let request: SetPublishedToRequest = {
             workspaceId: workspace_id,
             databaseName: name,
@@ -252,7 +255,7 @@ export class NetworkManager {
 
         ajax("setPublishedTo", request, (response: SetPublishedToResponse) => {
             callback();
-        }, (message) => { alert(message) })
+        }, errorCallback)
     }
 
 
@@ -688,4 +691,4 @@ export class NetworkManager {
     }
 
 
-}
+}

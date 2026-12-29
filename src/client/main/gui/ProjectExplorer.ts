@@ -374,7 +374,7 @@ export class ProjectExplorer {
             let currentlySelectedFolder = currentlySelectedNodes.find(node => node.isFolder);
             if (!currentlySelectedFolder) currentlySelectedFolder = this.workspaceTreeview.rootNode;
 
-            new NewDatabaseDialog(this.main, owner_id, currentlySelectedFolder)
+            new NewDatabaseDialog(this.main, owner_id, currentlySelectedFolder).open();
 
         }, ProjectExplorerMessages.newDatabase());
 
@@ -485,7 +485,7 @@ export class ProjectExplorer {
                                 owner_id = this.main.workspacesOwnerId;
                             }
 
-                            new NewDatabaseDialog(this.main, owner_id, node)
+                            new NewDatabaseDialog(this.main, owner_id, node).open()
 
                         }
                     });
@@ -703,7 +703,7 @@ export class ProjectExplorer {
 
     showSettings(workspace: Workspace) {
         this.setWorkspaceActive(workspace, false, true, () => {
-            new DatabaseSettingsDialog(this.main, workspace);
+            new DatabaseSettingsDialog(this.main, workspace).open();
         });
     }
 
@@ -1023,4 +1023,4 @@ export class ProjectExplorer {
     }
 
 
-}
+}

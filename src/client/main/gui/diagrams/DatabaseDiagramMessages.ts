@@ -14,7 +14,19 @@ export class DatabaseDiagramMessages {
         "fr": "Disposer automatiquement"
     })
 
-    static ConnectionsBlack = () => lm({
+    static ExpandAll = () => lm({
+        "de": "Alle aufklappen",
+        "en": "Expand all",
+        "fr": "Tout développer"
+    })
+
+    static CollapseAll = () => lm({
+        "de": "Alle zuklappen",
+        "en": "Collapse all",
+        "fr": "Tout réduire"
+    })
+
+    static ConnectionsBlack =() => lm({
         "de": "Verbindungen schwarz",
         "en": "Black connections",
         "fr": "Connexions noires"

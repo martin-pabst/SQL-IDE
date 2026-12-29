@@ -282,4 +282,70 @@
         gap: 8px;
         padding: 12px 18px 16px;
     }
+
+    /* --------------------------------------------------------- single column views (settings, password) */
+    .jo_fpv_centered {
+        display: flex;
+        flex-direction: column;
+        flex: 1;
+        min-height: 0;
+        overflow-y: auto;
+        gap: 10px;
+        width: min(800px, 100%);
+        align-self: center;
+    }
+
+    .jo_changePassword .jo_fpv_centered {
+        width: min(460px, 100%);
+    }
+
+    .jo_fpv_form {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+    }
+
+    .jo_fpv_multiline {
+        white-space: pre-line;
+    }
+
+    .jo_fpv_note {
+        line-height: 1.4;
+        opacity: 0.8;
+    }
+
+    .jo_fpv_input[readonly] {
+        opacity: 0.7;
+    }
+
+    .jo_fpv_button:disabled {
+        opacity: 0.5;
+        cursor: default;
+    }
+
+    .jo_fpv_secrets {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr) auto auto;
+        align-items: center;
+        gap: 8px 12px;
+    }
+
+    .jo_fpv_secret {
+        font-family: 'Consolas', 'Roboto Mono', monospace;
+        color: var(--fontColorLight);
+        overflow-wrap: anywhere;
+    }
+
+    /* --------------------------------------------------------- new database */
+    .jo_fpv_card.jo_fpv_fill {
+        flex: 1;
+        min-height: 300px;
+    }
+
+    .jo_fpv_dropZone {
+        padding: 25px;
+        text-align: center;
+        border: 2px dashed var(--slider);
+        border-radius: 6px;
+    }
 }

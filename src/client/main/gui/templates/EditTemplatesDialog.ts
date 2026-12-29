@@ -17,7 +17,6 @@ export class EditTemplatesDialog extends FullPageView {
 
     #listDiv: HTMLDivElement;
     #rightDiv: HTMLDivElement;
-    #messageDiv: HTMLDivElement;
 
     #templates: EditableTemplate[] = [];
     #selected?: EditableTemplate;
@@ -26,15 +25,12 @@ export class EditTemplatesDialog extends FullPageView {
     #showOthers: boolean = true;
     #filterText: string = "";
 
-    #busy: boolean = false;
-
     constructor(main: Main) {
         super(main, TemplateMessages.title(), "jo_editTemplates");
         this.headingButtons.append(this.button(TemplateMessages.close(), "default", () => this.close()));
 
         this.#listDiv = h("div", { class: "jo_fpv_list jo_scrollable" });
         this.#rightDiv = h("div", { class: "jo_fpv_right jo_scrollable" });
-        this.#messageDiv = h("div", { class: "jo_fpv_message", role: "status", style: { display: "none" } });
 
         let filterInput = h("input", { type: "text", class: "jo_fpv_input jo_fpv_filterInput", placeholder: TemplateMessages.filterPlaceholder() });
         filterInput.addEventListener("input", () => {
@@ -50,12 +46,12 @@ export class EditTemplatesDialog extends FullPageView {
         }
         left.append(filterInput, this.#listDiv);
 
-        this.body.append(this.#messageDiv, h("div", { class: "jo_fpv_columns" }, left, this.#rightDiv));
+        this.body.append(h("div", { class: "jo_fpv_columns" }, left, this.#rightDiv));
     }
 
     protected onOpen() {
         this.#listDiv.textContent = TemplateMessages.loading();
-        this.#run(() => this.#load());
+        this.run(() => this.#load());
     }
 
     /** initially checked */
@@ -70,24 +66,6 @@ export class EditTemplatesDialog extends FullPageView {
             this.#onFilterChanged();
         });
         return button;
-    }
-
-    #showMessage(text: string, isError: boolean = false) {
-        this.#messageDiv.textContent = text;
-        this.#messageDiv.classList.toggle("jo_fpv_error", isError);
-        this.#messageDiv.style.display = text ? "" : "none";
-    }
-
-    async #run(action: () => Promise<void>) {
-        if (this.#busy) return;
-        this.#busy = true;
-        this.#showMessage("");
-        try {
-            await action();
-        } catch (e) {
-            this.#showMessage(TemplateMessages.error((<Error>e).message), true);
-        }
-        this.#busy = false;
     }
 
     async #load() {
@@ -150,7 +128,7 @@ export class EditTemplatesDialog extends FullPageView {
             item.addEventListener("click", () => {
                 if (this.#selected === template) return;
                 this.#selected = template;
-                this.#showMessage("");
+                this.showMessage("");
                 this.#renderList();
                 this.#renderRight();
             });
@@ -187,10 +165,10 @@ export class EditTemplatesDialog extends FullPageView {
                 databaseId: template.id, name: nameInput.value.trim(), description: descriptionInput.value,
                 publishedTo: Number.parseInt(publishedToSelect.value)
             };
-            let send = () => this.#run(async () => {
+            let send = () => this.run(async () => {
                 this.#updateLoadedDatabases(await TemplateService.updateProperties(request));
                 await this.#load();
-                this.#showMessage(TemplateMessages.saved());
+                this.showMessage(TemplateMessages.saved());
             });
             if (!isOwn && request.publishedTo < PUBLISHED_TO_SCHOOL) {
                 let undoHint = template.owner_name ? TemplateMessages.onlyOwnerCanUndo() : TemplateMessages.cantBeUndone();
@@ -201,14 +179,11 @@ export class EditTemplatesDialog extends FullPageView {
             }
         };
 
-        let labeled = (caption: string, input: HTMLElement) =>
-            h("label", { class: "jo_fpv_label" }, h("span", { text: caption }), input);
-
         return h("div", { class: "jo_fpv_card" },
             h("div", { class: "jo_fpv_cardTitle", text: TemplateMessages.properties() }),
-            labeled(TemplateMessages.name(), nameInput),
-            labeled(TemplateMessages.description(), descriptionInput),
-            labeled(TemplateMessages.publishedTo(), publishedToSelect),
+            this.labeled(TemplateMessages.name(), nameInput),
+            this.labeled(TemplateMessages.description(), descriptionInput),
+            this.labeled(TemplateMessages.publishedTo(), publishedToSelect),
             h("div", { class: "jo_fpv_label" },
                 h("span", { text: TemplateMessages.owner() }),
                 h("div", { class: "jo_fpv_value", text: this.#ownerName(template) })),
@@ -226,9 +201,9 @@ export class EditTemplatesDialog extends FullPageView {
 
         card.append(
             h("div", { class: "jo_fpv_value", text: TemplateMessages.updateContentText(template.workspace_name) }),
-            h("div", { class: "jo_fpv_cardButtons" }, this.button(TemplateMessages.upload(), "primary", () => this.#run(async () => {
+            h("div", { class: "jo_fpv_cardButtons" }, this.button(TemplateMessages.upload(), "primary", () => this.run(async () => {
                 await new TemplateUploader().publishDatabaseOfWorkspace(template.workspace_id, this.main);
-                this.#showMessage(TemplateMessages.uploaded(template.name));
+                this.showMessage(TemplateMessages.uploaded(template.name));
             }))));
         return card;
     }

@@ -1099,19 +1099,6 @@ jo_error-line:active {
     margin-top: 2px;
 }
 
-.jo_databaseimport_dropzone {
-    border: 2px dashed gray;
-    border-radius: 8px;
-    padding: 25px;
-    text-align: center;
-}
-
-.jo_databaseimport_ok {
-    margin-left: 10px;
-    color: lightblue;
-    margin-top: 10px;
-}
-
 
 /*
     Info-Buttons on start page

@@ -120,10 +120,16 @@ export class DatabaseDiagram implements TableBoxListener {
     }
 
     private openMenu(ev: MouseEvent) {
+        // if only some of the boxes are expanded, then the menu item expands the others
+        let allExpanded = this.boxes.size > 0 && [...this.boxes.values()].every(box => box.expanded);
         openContextMenu([
             {
                 caption: DatabaseDiagramMessages.ArrangeAutomatically(),
                 callback: () => this.arrangeAutomatically()
+            },
+            {
+                caption: allExpanded ? DatabaseDiagramMessages.CollapseAll() : DatabaseDiagramMessages.ExpandAll(),
+                callback: () => this.setAllExpanded(!allExpanded)
             },
             {
                 caption: this.blackLines ? DatabaseDiagramMessages.ConnectionsColored() : DatabaseDiagramMessages.ConnectionsBlack(),
@@ -345,6 +351,14 @@ export class DatabaseDiagram implements TableBoxListener {
         this.adjustSize();
         this.updateLines();
         this.store();
+    }
+
+    private setAllExpanded(expanded: boolean) {
+        this.boxes.forEach(box => {
+            box.expanded = expanded;
+            box.render(this.getBoxOptions());   // the layout needs the new sizes
+        });
+        this.arrangeAutomatically();
     }
 
     private arrangeAutomatically() {

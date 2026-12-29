@@ -10,7 +10,7 @@ import { AllDatabaseExporterImporter } from "../../../tools/AllDatabaseExporterI
 import { downloadFile } from "../../../tools/HtmlTools.js";
 import { MainMenuMessages } from "./language/MainMenuMessages.js";
 import { SettingsGUI } from "../../settings/SettingsGUI.js";
-import { PasswordChanger } from "./UserMenu.js";
+import { PasswordChanger } from "./PasswordChanger.js";
 import * as monaco from 'monaco-editor'
 import { GuiMessages } from "./language/GuiMessages.js";
 import { TemplateMessages } from "./language/TemplateMessages.js";
@@ -175,7 +175,7 @@ export class MainMenu {
                                         owner_id = that.main.workspacesOwnerId;
                                     }
 
-                                    new NewDatabaseDialog(that.main, owner_id, null);
+                                    new NewDatabaseDialog(that.main, owner_id, null).open();
                                 }
                             },
                             { identifier: "Einstellungen...", action: () => { this.main.projectExplorer.showSettings(this.main.currentWorkspace) } },
@@ -215,7 +215,7 @@ export class MainMenu {
                             {
                                 identifier: "Passwort ändern...", action: () => {
                                     let passwordChanger = new PasswordChanger(this.main);
-                                    passwordChanger.show();
+                                    passwordChanger.open();
                                 }
                             },
                             {

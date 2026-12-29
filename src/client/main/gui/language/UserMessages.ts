@@ -7,8 +7,8 @@ export class UserMenuMessages {
     });
 
     static changePasswordDescription = () => lm({
-        'de': "Bitte geben Sie Ihr bisheriges Passwort und darunter zweimal Ihr neues Passwort ein. <br> Das Passwort muss mindestens 8 Zeichen lang sein und sowohl Buchstaben als auch Zahlen oder Sonderzeichen enthalten.",
-        'en': 'Please input your old password and your new one (two times). <br>Your password has to be at least 8 charachters long and must contain letters, digits and special chars.'
+        'de': "Bitte geben Sie Ihr bisheriges Passwort und darunter zweimal Ihr neues Passwort ein.\nDas Passwort muss mindestens 8 Zeichen lang sein und sowohl Buchstaben als auch Zahlen oder Sonderzeichen enthalten.",
+        'en': 'Please input your old password and your new one (two times).\nYour password has to be at least 8 characters long and must contain letters, digits and special chars.'
     });
 
     static oldPassword = () => lm({
@@ -26,19 +26,14 @@ export class UserMenuMessages {
         'en': 'Repeat new password'
     });
 
+    static close = () => lm({
+        'de': 'Schließen',
+        'en': 'Close'
+    });
+
     static pleaseWait = () => lm({
         'de': 'Bitte warten...',
         'en': 'Please wait...'
-    });
-
-    static cancel = () => lm({
-        'de': 'Abbrechen',
-        'en': 'Cancel'
-    });
-
-    static ok = () => lm({
-        'de': 'OK',
-        'en': 'OK'
     });
 
     static passwordsDontMatch = () => lm({

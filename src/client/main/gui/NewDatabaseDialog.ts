@@ -1,281 +1,287 @@
 import { DatabaseImportExport } from "../../../tools/DatabaseImportExport.js";
-import { LoadableDatabase } from "../../../tools/DatabaseLoader.js";
-import { DatabaseTool } from "../../sqljs-worker/DatabaseTools.js";
-import { makeTabs } from "../../../tools/HtmlTools.js";
-import { TemplateUploader } from "../../../tools/TemplateUploader.js";
-import { Main } from "../Main.js";
-import pako from 'pako'
-
-import jQuery from "jquery";
+import type { LoadableDatabase } from "../../../tools/DatabaseLoader.js";
+import { clear, h } from "../../../tools/HtmlBuilder.js";
 import type { TreeviewNode } from "../../../tools/components/treeview/TreeviewNode.js";
+import { TemplateUploader } from "../../../tools/TemplateUploader.js";
+import type { CreateWorkspaceData, TemplateListEntry } from "../../communication/Data.js";
+import { DatabaseTool } from "../../sqljs-worker/DatabaseTools.js";
 import type { Workspace } from "../../workspace/Workspace.js";
-import type { CreateWorkspaceData } from "../../communication/Data.js";
-import { ProjectExplorerMessages } from "./language/ProjectExplorerMessages.js";
+import type { Main } from "../Main.js";
+import { FullPageView } from "./FullPageView.js";
+import { DatabaseDialogMessages as Messages } from "./language/DatabaseDialogMessages.js";
+import pako from 'pako';
 
 type CreateMode = "emptyDatabase" | "fromTemplate" | "useExistingDatabase" | "useDumpFile";
 
-export class NewDatabaseDialog {
+/**
+ * On the left: the ways to create a database, on the right: name of the new database and settings of the selected way.
+ */
+export class NewDatabaseDialog extends FullPageView {
 
-    $dialog: JQuery<HTMLElement>;
-    database: LoadableDatabase;
+    #mode: CreateMode = "fromTemplate";
 
-    constructor(private main: Main, private owner_id: number, private currentlySelectedFolder: TreeviewNode<Workspace, number>) {
-        this.init();
+    #modeList: HTMLDivElement;
+    #nameInput: HTMLInputElement;
+    #modeCards: { [mode in CreateMode]: HTMLDivElement };
+    #createButton: HTMLButtonElement;
+
+    #templateListDiv: HTMLDivElement;
+    #templates: TemplateListEntry[] = null;     // null while loading
+    #selectedTemplate: TemplateListEntry;
+    #showOwn: boolean = true;
+    #showOthers: boolean = true;
+    #filterText: string = "";
+
+    #codeInput: HTMLInputElement;
+    #dumpStatus: HTMLDivElement;
+    #database: LoadableDatabase;
+
+    constructor(main: Main, private owner_id: number, private currentlySelectedFolder: TreeviewNode<Workspace, number>) {
+        super(main, Messages.newDatabaseTitle(), "jo_newDatabase");
+
+        this.#createButton = this.button(Messages.create(), "primary", () => this.run(() => this.#create()));
+        this.headingButtons.append(this.button(Messages.cancel(), "default", () => this.close()), this.#createButton);
+
+        this.#nameInput = h("input", { type: "text", class: "jo_fpv_input", value: Messages.defaultName(), maxLength: 80 });
+        this.#modeCards = {
+            fromTemplate: this.#createTemplateCard(),
+            emptyDatabase: this.card(Messages.emptyDatabase(), h("div", { class: "jo_fpv_value", text: Messages.emptyDatabaseText() })),
+            useExistingDatabase: this.#createExistingDatabaseCard(),
+            useDumpFile: this.#createDumpFileCard()
+        };
+
+        this.#modeList = h("div", { class: "jo_fpv_list jo_scrollable" });
+        this.#renderModes();
+
+        this.body.append(h("div", { class: "jo_fpv_columns" },
+            h("div", { class: "jo_fpv_left" }, this.#modeList),
+            h("div", { class: "jo_fpv_right jo_scrollable" },
+                h("div", { class: "jo_fpv_card" }, this.labeled(Messages.databaseName(), this.#nameInput)),
+                ...Object.values(this.#modeCards))));
     }
 
-    init() {
-        this.$dialog = jQuery('#dialog');
-        jQuery('#main').css('visibility', 'hidden');
+    protected onOpen() {
+        this.#nameInput.select();
+        this.main.networkManager.fetchTemplateList(templates => {
+            this.#templates = templates.sort((t1, t2) => t1.name.localeCompare(t2.name));
+            this.#renderTemplateList();
+        });
+    }
 
-        this.$dialog.append(jQuery(
-            `<div class="jo_ds_heading">Neue Datenbank anlegen</div>
+    #renderModes() {
+        let modes: [CreateMode, string, string][] = [
+            ["emptyDatabase", Messages.emptyDatabase(), Messages.emptyDatabaseMeta()],
+            ["fromTemplate", Messages.fromTemplate(), Messages.fromTemplateMeta()],
+            ["useExistingDatabase", Messages.existingDatabase(), Messages.existingDatabaseMeta()],
+            ["useDumpFile", Messages.dumpFile(), Messages.dumpFileMeta()]
+        ];
 
-            <div class="jo_ds_settings">
-               <div class="jo_ds_settings_caption">Name der Datenbank:</div><div><input class="dialog-input jo_databasename" value="Neue Datenbank"></input></div>
-            </div>
-
-             <div class="jo_tabheadings jo_cdtabheading">
-             <div class="jo_tabheading" data-target="jo_createEmptyDatabaseTab">Leere Datenbank</div>
-             <div class="jo_tabheading jo_active" data-target="jo_createDatabaseFromTemplateTab">Von Vorlage kopieren</div>
-             <div class="jo_tabheading" data-target="jo_createDatabaseUseExistingTab">Bestehende Datenbank mitnutzen</div>
-             <div class="jo_tabheading" data-target="jo_createDatabaseUseDumpFile">Import aus Dumpfile (SQLite- oder MySQL-Format)</div>
-             </div>
-             <div class="jo_tabs" style="width: 100%; margin-top: 10px">
-                 <div class="jo_createEmptyDatabaseTab">
-                    <div class="jo_createDatabaseDescription">
-                        Erstellt wird eine leere Datenbank.
-                    </div>
-                 </div>
-                 <div class="jo_createDatabaseFromTemplateTab jo_active">
-                    <div class="jo_ds_settings">
-                       <div class="jo_ds_settings_caption">Vorlage suchen:</div><div><input class="dialog-input jo_templatename"></input></div>
-                    </div>
-                    <div class="jo_templateListDiv">
-                        <div class="jo_templateListOuter">
-                            <div class="jo_templateListCaption">Vorlagen anderer Nutzer:</div> 
-                            <div class="jo_scrollable jo_templatelist jo_templatelist_others"></div>
-                        </div>
-                        <div class="jo_templateListOuter">
-                            <div class="jo_templateListCaption">Eigene Datenbank als Vorlage:</div> 
-                            <div class="jo_scrollable jo_templatelist jo_templatelist_mine"></div>
-                        </div>
-                    </div>
-                </div>
-                <div class="jo_createDatabaseUseExistingTab">
-                    <div class="jo_createDatabaseDescription">Wenn Du die Datenbank einer anderen Nutzerin/eines anderen Nutzers mitnutzen möchtest, brauchst Du einen Zugriffscode von ihr/ihm. Er ist unter Datenbank->Einstellungen zu finden.            
-                    </div>
-                    <div class="jo_ds_settings">
-                       <div class="jo_ds_settings_caption">Zugriffscode:</div><div><input class="dialog-input jo_databasecodeinput"></input></div>
-                    </div>
-                 </div>
-                <div class="jo_createDatabaseUseDumpFile">
-                    <div class="jo_createDatabaseDescription">Wähle hier die Datei mit dem Datenbank-Dump aus (Endung .sqLite (SQLite-Datenbankdatei) oder .zip (gepackter MySql-Dump) oder .sql (MySql-Dump)):</div>
-                    <input type="file" class="jo_dumpfile" name="dumpfile" style="padding: 10px"/>
-                    <div class="jo_databaseimport_dropzone" style="width: 70vw; margin-left: 10px">Alternativ: Datei in dieses Feld ziehen</div>
-                    <div class="jo_databaseimport_ok"></div>
-                 </div>
-             </div>
-
-             <div class="dialog-buttonRow jo_ds_buttonRow">
-                <button id="jo_ds_cancel_button">Abbrechen</button>
-                <button id="jo_ds_create_database_button">Datenbank anlegen</button>
-             </div>
-            `
-        ));
-
-        makeTabs(this.$dialog);
-
-        let $templatelist_others = jQuery('.jo_templatelist_others');
-        let $templatelist_mine = jQuery('.jo_templatelist_mine');
-
-        let myUserId = this.main.user.id;
-
-        this.main.networkManager.fetchTemplateList((templatelist) => {
-            templatelist.sort((t1, t2) => {
-                return t1.name.localeCompare(t2.name);
-            })
-
-            templatelist.forEach(tle => {
-
-                let $tle = jQuery('<div class="jo_templateListEntry"></div>')
-                // name and description are texts of other users, so don't treat them as html
-                let $firstline = jQuery('<div class="jo_tle_firstline"></div>').text(tle.name + " ");
-                if (tle.ownerName) $firstline.append(jQuery('<span class="jo_tle_ownername"></span>').text(` (von ${tle.ownerName})`));
-                $tle.append($firstline);
-                $tle.append(jQuery('<div class="jo_tle_secondline"></div>').text(tle.description));
-                $tle.data('templateId', tle.id);
-                $tle.data('name', tle.name);
-
-                if (tle.ownerId == myUserId) {
-                    $templatelist_mine.append($tle);
-                } else {
-                    $templatelist_others.append($tle);
-                }
-                tle.$tle = <JQuery<HTMLDivElement>>$tle;
-
-                $tle.on('pointerdown', () => {
-                    $templatelist_others.find('.jo_templateListEntry').removeClass('jo_active');
-                    $templatelist_mine.find('.jo_templateListEntry').removeClass('jo_active');
-                    $tle.addClass('jo_active');
-                })
-
-            })
-
-            let $templateName = <JQuery<HTMLInputElement>>jQuery('.jo_templatename');
-            $templateName.on('input', () => {
-                let s = <string>$templateName.val();
-                $templatelist_others.find('.jo_templateListEntry').hide();
-                $templatelist_mine.find('.jo_templateListEntry').hide();
-                templatelist.forEach(tle => {
-                    let tleString = tle.name + tle.ownerName + (tle.description ? tle.description : "");
-                    if (tleString.indexOf(s) >= 0) tle.$tle.show();
-                })
-            })
-        })
-
-        let $dropZone = jQuery('.jo_databaseimport_dropzone');
-
-        $dropZone.on('dragover', (evt) => {
-            evt.stopPropagation();
-            evt.preventDefault();
-            evt.originalEvent.dataTransfer.dropEffect = 'copy';
-        })
-        $dropZone.on('drop', (evt) => {
-            evt.stopPropagation();
-            evt.preventDefault();
-
-            var files = evt.originalEvent.dataTransfer.files;
-            this.importFile(files);
-        })
-
-        let $dumpFileInput = jQuery('.jo_dumpfile');
-        $dumpFileInput.on('change', (event) => {
-            //@ts-ignore
-            var files: FileList = event.originalEvent.target.files;
-            this.importFile(files).then(() => {
-                $dumpFileInput.val(null);
+        clear(this.#modeList);
+        for (let [mode, title, meta] of modes) {
+            let item = h("div", { class: "jo_fpv_listItem" + (mode == this.#mode ? " active" : "") },
+                h("div", { class: "jo_fpv_listTitle", text: title, title }),
+                h("div", { class: "jo_fpv_listMeta", text: meta, title: meta }));
+            item.addEventListener("click", () => {
+                this.#mode = mode;
+                this.showMessage("");
+                this.#renderModes();
             });
+            this.#modeList.append(item);
+            this.#modeCards[mode].style.display = mode == this.#mode ? "" : "none";
+        }
+    }
 
-        })
+    // ---------------------------------------------------------------- copy of a template
 
-        this.$dialog.css('visibility', 'visible');
-
-        jQuery('#jo_ds_cancel_button').on('click', () => { this.showMainWindow(); });
-        jQuery('#jo_ds_create_database_button').on('click', () => {
-            let createMode: CreateMode = "emptyDatabase";
-            if (jQuery('.jo_createDatabaseFromTemplateTab').hasClass('jo_active')) createMode = "fromTemplate";
-            if (jQuery('.jo_createDatabaseUseExistingTab').hasClass('jo_active')) createMode = "useExistingDatabase";
-            if (jQuery('.jo_createDatabaseUseDumpFile').hasClass('jo_active')) createMode = "useDumpFile";
-
-            let workspaceData: CreateWorkspaceData = {
-                id: null,
-                isFolder: false,
-                name: <string>jQuery('.dialog-input.jo_databasename').val(),
-                parent_folder_id: this.currentlySelectedFolder?.isRootNode() === false ? this.currentlySelectedFolder.externalObject.id : null
-            }
-
-            switch (createMode) {
-                case "emptyDatabase":
-                    this.createWorkspace(workspaceData);
-                    break;
-                case "fromTemplate":
-                    let $template = jQuery('.jo_templateListEntry.jo_active');
-                    if ($template.length != 1) {
-                        alert('Bitte wählen Sie genau eine Vorlage aus.');
-                        return;
-                    } else {
-                        workspaceData.template_database_id = $template.data('templateId');
-                        if (workspaceData.name == "Neue Datenbank") workspaceData.name = $template.data('name');
-                        this.createWorkspace(workspaceData);
-                    }
-                    break;
-                case "useExistingDatabase":
-                    let code = <string>jQuery('.jo_databasecodeinput').val();
-                    let tIndex = code.indexOf("T");
-                    if (tIndex == -1) {
-                        alert("Der Zugriffscode muss das Zeichen T enthalten.");
-                        return;
-                    }
-                    workspaceData.otherDatabaseId = Number.parseInt(code.substring(0, tIndex));
-                    workspaceData.secret = code.substring(tIndex + 1);
-                    this.createWorkspace(workspaceData);
-                    break;
-                case "useDumpFile":
-                    if (this.database != null) {
-                        new TemplateUploader().uploadCurrentDatabase(-1, this.main, this.database.binDump,
-                            "uploadBaseTemplateForWorkspace",
-                            (response) => {
-                                workspaceData.template_id = response.newTemplateId;
-                                this.createWorkspace(workspaceData);
-                                alert("Die Datenbank wurde erfolgreich angelegt und hochgeladen.");
-                            });
-
-                    } else {
-                        alert('Bitte laden Sie zuerst den Binärdump einer Datenbank hoch.')
-                        return;
-                    }
-                    break;
-            }
-
+    #createTemplateCard(): HTMLDivElement {
+        let filterInput = h("input", { type: "text", class: "jo_fpv_input", placeholder: Messages.searchTemplate() });
+        filterInput.addEventListener("input", () => {
+            this.#filterText = filterInput.value.trim().toLowerCase();
+            this.#renderTemplateList();
         });
 
+        this.#templateListDiv = h("div", { class: "jo_fpv_list jo_scrollable" });
+
+        let card = this.card(Messages.fromTemplate(),
+            h("div", { class: "jo_fpv_toggleBar" },
+                this.#toggleButton(Messages.templatesOfOthers(), checked => this.#showOthers = checked),
+                this.#toggleButton(Messages.ownDatabases(), checked => this.#showOwn = checked)),
+            filterInput,
+            this.#templateListDiv);
+        card.classList.add("jo_fpv_fill");
+        this.#renderTemplateList();
+        return card;
     }
 
-    private async createWorkspace(workspaceData: CreateWorkspaceData) {
-        let success = await this.main.networkManager.sendCreateWorkspace(workspaceData, this.owner_id);
-        if (!success) {
-            alert("Fehler beim Erstellen der Datenbank.");
+    /** initially checked */
+    #toggleButton(caption: string, onChange: (checked: boolean) => void): HTMLButtonElement {
+        let checked = true;
+        let button = h("button", { type: "button", class: "jo_fpv_toggleButton checked", text: caption, "aria-pressed": "true" });
+        button.addEventListener("click", () => {
+            checked = !checked;
+            button.classList.toggle("checked", checked);
+            button.setAttribute("aria-pressed", String(checked));
+            onChange(checked);
+            this.#renderTemplateList();
+        });
+        return button;
+    }
+
+    #renderTemplateList() {
+        clear(this.#templateListDiv);
+        if (this.#templates == null) {
+            this.#templateListDiv.textContent = Messages.loading();
             return;
         }
 
-        let w = this.main.createNewWorkspace(workspaceData.name, this.owner_id);
-        w.parent_folder_id = workspaceData.parent_folder_id;
-        w.id = workspaceData.id;
+        let visible = this.#templates.filter(t => (t.ownerId == this.main.user.id ? this.#showOwn : this.#showOthers) &&
+            [t.name, t.description, t.ownerName].some(s => (s ?? "").toLowerCase().includes(this.#filterText)));
 
-        let projectExplorer = this.main.projectExplorer;
+        // never create a copy of a template which the user doesn't see
+        if (!visible.includes(this.#selectedTemplate)) this.#selectedTemplate = undefined;
 
-        this.main.workspaceList.push(w);
+        if (visible.length == 0) {
+            this.#templateListDiv.append(h("div", { class: "jo_fpv_hint", text: Messages.noTemplates() }));
+        }
 
-        let node = projectExplorer.workspaceTreeview.addNode(false, workspaceData.name, "img_database", w, workspaceData.parent_folder_id);
-        projectExplorer.addSettingsIconToWorkspaceOrFolderNode(node);
-
-        projectExplorer.setWorkspaceActive(w);
-
-        this.showMainWindow();
-
+        for (let template of visible) {
+            // name and description are texts of other users, so they are set as text, not as html
+            let title = template.ownerName ? `${template.name} (${Messages.by(template.ownerName)})` : template.name;
+            let item = h("div", { class: "jo_fpv_listItem" + (template === this.#selectedTemplate ? " active" : "") },
+                h("div", { class: "jo_fpv_listTitle", text: title, title }),
+                h("div", { class: "jo_fpv_listMeta", text: template.description, title: template.description }));
+            item.addEventListener("click", () => {
+                this.#selectedTemplate = template;
+                this.showMessage("");
+                this.#templateListDiv.querySelector(".active")?.classList.remove("active");
+                item.classList.add("active");
+            });
+            this.#templateListDiv.append(item);
+        }
     }
 
-    async importFile(files: FileList) {
-        let that = this;
-        let importer = new DatabaseImportExport();
-        let db: LoadableDatabase = await importer.loadFromFile(files[0], this.main)
-        let isDatabase: boolean = false;
-        let dumpFileType = DatabaseTool.getDumpType(db.binDump);
-        if (dumpFileType == "binaryCompressed") {
-            let dbUncompressed = pako.inflate(db.binDump);
-            if (DatabaseTool.getDumpType(dbUncompressed) == "binaryUncompressed") {
+    // ---------------------------------------------------------------- database of another user, dump file
+
+    #createExistingDatabaseCard(): HTMLDivElement {
+        this.#codeInput = h("input", { type: "text", class: "jo_fpv_input" });
+        return this.card(Messages.existingDatabase(),
+            h("div", { class: "jo_fpv_value", text: Messages.existingDatabaseText() }),
+            this.labeled(Messages.accessCode(), this.#codeInput));
+    }
+
+    #createDumpFileCard(): HTMLDivElement {
+        let fileInput = h("input", { type: "file", accept: ".sqLite,.sql,.zip" });
+        fileInput.addEventListener("change", () => {
+            this.#importFile(fileInput.files).then(() => fileInput.value = "");
+        });
+
+        let dropZone = h("div", { class: "jo_fpv_dropZone", text: Messages.dropFile() });
+        dropZone.addEventListener("dragover", event => {
+            event.stopPropagation();
+            event.preventDefault();
+            event.dataTransfer.dropEffect = "copy";
+        });
+        dropZone.addEventListener("drop", event => {
+            event.stopPropagation();
+            event.preventDefault();
+            this.#importFile(event.dataTransfer.files);
+        });
+
+        this.#dumpStatus = h("div", { class: "jo_fpv_value" });
+
+        return this.card(Messages.dumpFile(),
+            h("div", { class: "jo_fpv_value", text: Messages.dumpFileText() }),
+            fileInput, dropZone, this.#dumpStatus);
+    }
+
+    #importFile(files: FileList) {
+        return this.run(async () => {
+            if (files.length == 0) return;
+            this.#database = undefined;
+            this.#dumpStatus.textContent = "";
+
+            let db: LoadableDatabase = await new DatabaseImportExport().loadFromFile(files[0], this.main);
+
+            let isDatabase: boolean = false;
+            let dumpFileType = DatabaseTool.getDumpType(db.binDump);
+            if (dumpFileType == "binaryCompressed") {
+                isDatabase = DatabaseTool.getDumpType(pako.inflate(db.binDump)) == "binaryUncompressed";
+            } else if (dumpFileType == "binaryUncompressed") {
+                db.binDump = pako.deflate(db.binDump);
                 isDatabase = true;
             }
-        } else if (DatabaseTool.getDumpType(db.binDump) == "binaryUncompressed") {
-            db.binDump = pako.deflate(db.binDump);
-            isDatabase = true;
+
+            if (!isDatabase) throw new Error(Messages.noDump());
+
+            this.#database = db;
+            this.#dumpStatus.textContent = Messages.dumpRead(files[0].name);
+        });
+    }
+
+    // ---------------------------------------------------------------- create
+
+    async #create() {
+        let workspaceData: CreateWorkspaceData = {
+            id: null,
+            isFolder: false,
+            name: this.#nameInput.value.trim(),
+            parent_folder_id: this.currentlySelectedFolder?.isRootNode() === false ? this.currentlySelectedFolder.externalObject.id : null
+        }
+        if (workspaceData.name == "") throw new Error(Messages.nameMissing());
+
+        switch (this.#mode) {
+            case "fromTemplate":
+                let template = this.#selectedTemplate;
+                if (!template) throw new Error(Messages.selectTemplate());
+                workspaceData.template_database_id = template.id;
+                if (workspaceData.name == Messages.defaultName()) workspaceData.name = template.name;
+                break;
+            case "useExistingDatabase":
+                let code = this.#codeInput.value.trim();
+                let tIndex = code.indexOf("T");
+                if (tIndex == -1) throw new Error(Messages.invalidCode());
+                workspaceData.otherDatabaseId = Number.parseInt(code.substring(0, tIndex));
+                workspaceData.secret = code.substring(tIndex + 1);
+                break;
+            case "useDumpFile":
+                if (!this.#database) throw new Error(Messages.uploadDumpFirst());
+                break;
         }
 
-        if (isDatabase) {
-            that.database = db;
-            jQuery('.jo_databaseimport_ok').html("Die Datenbankdatei wurde erfolgreich von Datei eingelesen. Sie können die Datenbank jetzt durch Klick auf den Button unten erstellen.");
-            alert("Die Datenbankdatei wurde erfolgreich eingelesen. Sie können die Datenbank jetzt durch Klick auf den Button unten erstellen.");
-        } else {
-            alert("In der Datei befindet sich kein Binärdump einer Datenbank.");
+        this.#createButton.disabled = true;
+        try {
+            if (this.#mode == "useDumpFile") {
+                // errors are reported by the uploader, so the promise stays pending then
+                new TemplateUploader().uploadCurrentDatabase(-1, this.main, this.#database.binDump,
+                    "uploadBaseTemplateForWorkspace", response => {
+                        workspaceData.template_id = response.newTemplateId;
+                        this.run(() => this.#createWorkspace(workspaceData));
+                    });
+            } else {
+                await this.#createWorkspace(workspaceData);
+            }
+        } finally {
+            this.#createButton.disabled = false;
         }
     }
 
-    showMainWindow() {
-        jQuery('#main').css('visibility', 'visible');
-        this.$dialog.css('visibility', 'hidden');
-        this.$dialog.empty();
+    async #createWorkspace(workspaceData: CreateWorkspaceData) {
+        let success = await this.main.networkManager.sendCreateWorkspace(workspaceData, this.owner_id);
+        if (!success) throw new Error(Messages.creationFailed());
+
+        this.close(() => {
+            let w = this.main.createNewWorkspace(workspaceData.name, this.owner_id);
+            w.parent_folder_id = workspaceData.parent_folder_id;
+            w.id = workspaceData.id;
+
+            let projectExplorer = this.main.projectExplorer;
+
+            this.main.workspaceList.push(w);
+
+            let node = projectExplorer.workspaceTreeview.addNode(false, workspaceData.name, "img_database", w, workspaceData.parent_folder_id);
+            projectExplorer.addSettingsIconToWorkspaceOrFolderNode(node);
+
+            projectExplorer.setWorkspaceActive(w);
+        });
     }
-
-
-
 }
