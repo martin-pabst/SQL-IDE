@@ -169,7 +169,7 @@ export class SettingsGUI {
             case 'boolean':
                 let optionCaptions: string[] = [SettingsMessages.OptionTrue(), SettingsMessages.OptionFalse()];
                 if (setting.optionTexts) optionCaptions = setting.optionTexts.map(t => t());
-                optionCaptions.push(SettingsMessages.OptionDefault() + ": " + (defaultSettingValue ? optionCaptions[0] : optionCaptions[1]));
+                optionCaptions.push(SettingsMessages.OptionDefault() + ": " + (defaultSettingValue.value ? optionCaptions[0] : optionCaptions[1]));
                 let optionValues: SettingValue[] = [true, false, undefined]
                 this.appendSelectElement($settingDiv, optionCaptions, optionValues, currentSettingValue,
                     async (selectedValue, $savingMessage) => {

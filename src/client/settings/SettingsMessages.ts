@@ -444,6 +444,54 @@ export class SettingsMessages {
         'fr': 'blanc'
     });
 
+    static TableViewSettingsName = () => lm({
+        'de': 'Tabellenanzeige',
+        'en': 'Table View',
+        'fr': 'Affichage des tables'
+    });
+
+    static TableViewSettingsDescription = () => lm({
+        'de': 'Hier können Sie einstellen, wie Tabellen im unteren Fensterbereich angezeigt werden und ob sie dort bearbeitet werden können.',
+        'en': 'Here you can set how tables are displayed in the lower part of the window and whether they can be edited there.',
+        'fr': 'Ici, vous pouvez définir comment les tables sont affichées dans la partie inférieure de la fenêtre et si elles peuvent y être modifiées.'
+    });
+
+    static TableViewNullValuesName = () => lm({
+        'de': 'Nullwerte',
+        'en': 'Null values',
+        'fr': 'Valeurs null'
+    });
+
+    static TableViewNullValuesDescription = () => lm({
+        'de': 'Legt fest, wie null-Werte in Abfrageergebnissen und beim Bearbeiten von Tabellen angezeigt werden. Leere Zellen lassen sich nicht von leeren Zeichenketten unterscheiden.',
+        'en': 'Determines how null values are displayed in query results and when editing tables. Empty cells can\'t be distinguished from empty strings.',
+        'fr': 'Détermine comment les valeurs null sont affichées dans les résultats des requêtes et lors de la modification des tables. Les cellules vides ne se distinguent pas des chaînes de caractères vides.'
+    });
+
+    static TableViewNullValuesNull = () => lm({
+        'de': 'null',
+        'en': 'null',
+        'fr': 'null'
+    });
+
+    static TableViewNullValuesEmpty = () => lm({
+        'de': 'leere Zelle',
+        'en': 'empty cell',
+        'fr': 'cellule vide'
+    });
+
+    static TableViewEditorName = () => lm({
+        'de': 'Editor',
+        'en': 'Editor',
+        'fr': 'Éditeur'
+    });
+
+    static TableViewEditorDescription = () => lm({
+        'de': 'Legt fest, ob der Editor zum Bearbeiten von Tabellen ohne SQL zur Verfügung steht (Reiter "Tabelle bearbeiten" und Stift-Symbole im Datenbankbaum).',
+        'en': 'Determines whether the editor for editing tables without SQL is available (tab "Edit table" and pencil icons in the database tree).',
+        'fr': 'Détermine si l\'éditeur permettant de modifier les tables sans SQL est disponible (onglet "Modifier la table" et icônes de crayon dans l\'arborescence de la base de données).'
+    });
+
     static CsvExportSettingsName = () => lm({
         'de': 'CSV-Export-Optionen',
         'en': 'CSV Export Options',

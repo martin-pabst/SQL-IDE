@@ -26,6 +26,9 @@ export type SettingsType = {
 
     "databaseDiagram.background": "transparent" | "white",
 
+    "tableView.nullValues": "null" | "empty",
+    "tableView.editor": true | false,
+
     "schooladmin.functionality.pruefungen": "enabled" | "disabled",
 
     "compiler.errors.correctGroupByAttributes": "none" | "warning" | "error",
@@ -55,12 +58,16 @@ export var SettingDefaultValues: SettingsType = {
 
     "databaseDiagram.background": "transparent",
 
+    "tableView.nullValues": "null",
+    "tableView.editor": true,
+
     "schooladmin.functionality.pruefungen": "enabled",
     "compiler.errors.correctGroupByAttributes": "error",
 };
 
 export var SettingPrecedenceValues: Partial<{ [key in SettingKey]: SettingPrecedence }> = {
     "editor.hoverVerbosity.showHelpOnKeywordsAndOperators": "classSchoolUserDefault",
+    "tableView.editor": "classSchoolUserDefault",
 }
 
 export type SettingValue = string | number | boolean | undefined;

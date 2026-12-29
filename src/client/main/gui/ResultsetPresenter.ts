@@ -19,6 +19,7 @@ import jQuery from "jquery";
 import { Tab, TabManager } from '../../../tools/TabManager.js';
 import '/assets/css/datatable.css'
 import '/assets/css/resulttab.css'
+import { getNullText } from './TableViewSettings.js';
 import { valueToText } from './TableEditorValues.js';
 import { CsvExporter } from './CsvExporter.js';
 import { Lexer } from '../../compiler/lexer/Lexer.js';
@@ -702,6 +703,7 @@ export class ResultsetPresenter {
         this.showResultsBusy = true;
 
         let types = this.resultColumnTypes;
+        let nullText = getNullText(this.main);
 
         let table = DOM.makeElement(undefined, 'table', 'jo_dataTable');
         let headingRow = DOM.makeElement(DOM.makeElement(table, 'thead'), 'tr', 'jo_dataTable-headings');
@@ -722,7 +724,7 @@ export class ResultsetPresenter {
                     let tr = DOM.makeElement(tbody, 'tr');
                     rows[j].forEach((value, index) => {
                         let td = DOM.makeElement(tr, 'td');
-                        td.textContent = value == null ? "null" : valueToText(value, types[index]);
+                        td.textContent = value == null ? nullText : valueToText(value, types[index]);
                         td.classList.toggle('jo_dataTable-null', value == null);
                     });
                 }

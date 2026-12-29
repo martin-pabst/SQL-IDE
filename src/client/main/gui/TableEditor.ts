@@ -6,6 +6,7 @@ import { DOM } from "../../../tools/DOM.js";
 import { IconButtonComponent } from "../../../tools/components/IconButtonComponent.js";
 import { Tab, TabManager } from "../../../tools/TabManager.js";
 import { MainBase } from "../MainBase.js";
+import { getNullText, isTableEditorAvailable } from "./TableViewSettings.js";
 import { TableEditorMessages } from "./language/TableEditorMessages.js";
 import { quoteIdentifier } from "../../compiler/parser/SQLQuoting.js";
 import { ConversionResult, getSelectableTexts, isBlob, textToValue, valueToLiteral, valueToText } from "./TableEditorValues.js";
@@ -93,6 +94,16 @@ export class TableEditor {
             if (this.reloadNeeded) this.loadRows();
         };
         this.buildGUI();
+        this.updateAvailability();
+    }
+
+    /**
+     * Teachers can switch off the table editor (setting tableView.editor).
+     */
+    updateAvailability() {
+        let isAvailable = isTableEditorAvailable(this.main);
+        if (!isAvailable) this.selectTable("");
+        this.tab.setVisible(isAvailable);
     }
 
     private buildGUI() {
@@ -389,7 +400,7 @@ export class TableEditor {
         let text = isPending ? cell.pendingText : valueToText(value, row.table.columns[columnIndex].type);
         let isNull = isPending ? text == "" : value == null;
 
-        cell.td.textContent = isNull ? "null" : text;
+        cell.td.textContent = isNull ? getNullText(this.main) : text;
         cell.td.classList.toggle('jo_dataTable-null', isNull);
         cell.td.classList.toggle('jo_tableEditor-pending', isPending);
         cell.td.classList.toggle('jo_tableEditor-blob', isBlob(value));

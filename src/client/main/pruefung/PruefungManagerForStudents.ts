@@ -2,6 +2,7 @@ import { ajaxAsync } from "../../communication/AjaxHelper.js";
 import { Pruefung, ReportPruefungStudentStateRequest, ReportPruefungStudentStateResponse, WorkspaceData } from "../../communication/Data.js";
 import { PushClientManager } from "../../communication/pushclient/PushClientManager.js";
 import { Main } from "../Main.js";
+import { applyTableViewSettings } from "../gui/TableViewSettings.js";
 import jQuery from "jquery";
 import { PruefungManagerForStudentsMessages } from "./PruefungManagerForStudentsMessages.js";
 import { Workspace } from "../../workspace/Workspace.js";
@@ -97,6 +98,7 @@ export class PruefungManagerForStudents {
 
         // during the exam only the settings of the exam's class count (a student may be member of several classes)
         this.main.getSettings()?.setPruefungKlasseId?.(pruefung.klasse_id);
+        applyTableViewSettings(this.main);
 
 
 
@@ -153,6 +155,7 @@ export class PruefungManagerForStudents {
         this.pruefung = null;
 
         this.main.getSettings()?.setPruefungKlasseId?.(null);
+        applyTableViewSettings(this.main);
 
         this.main.projectExplorer.workspaceTreeview.setVisible(true);
         jQuery('#pruefunglaeuft').css('display', 'none');

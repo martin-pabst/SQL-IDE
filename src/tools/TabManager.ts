@@ -222,7 +222,7 @@ export class TabManager {
         if(tab.visible == visibility) return;
         
         tab.headingDiv.style.display = visibility ? 'block' : 'none';
-        tab.bodyDiv.style.display = visibility ? '' : 'none';
+        tab.bodyDiv.style.display = visibility && tab.isActive() ? 'flex' : 'none';
         tab.visible = visibility;
         this.scheduleOverflowUpdate();
         if (!visibility && tab.isActive()) {

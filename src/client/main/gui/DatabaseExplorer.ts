@@ -6,6 +6,7 @@ import { downloadFile, openContextMenu } from "../../../tools/HtmlTools.js";
 import jQuery from "jquery";
 import { CsvExporter } from "./CsvExporter.js";
 import { IconButtonComponent } from "../../../tools/components/IconButtonComponent.js";
+import { isTableEditorAvailable } from "./TableViewSettings.js";
 import { TableEditorMessages } from "./language/TableEditorMessages.js";
 import { DatabaseMessages } from "./language/DatabaseMessages.js";
 
@@ -14,7 +15,14 @@ export class DatabaseExplorer {
     collapsedTables: Map<string, boolean> = new Map();
 
     constructor(private main: MainBase, public $mainDiv: JQuery<HTMLElement>) {
+        this.updateEditButtons();
+    }
 
+    /**
+     * The buttons to edit tables are hidden if the table editor isn't available.
+     */
+    updateEditButtons() {
+        this.$mainDiv.toggleClass('jo_withoutTableEditor', !isTableEditorAvailable(this.main));
     }
 
     refresh() {

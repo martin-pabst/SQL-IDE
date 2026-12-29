@@ -1,5 +1,6 @@
 import { TranslatedText } from "../../tools/language/LanguageManager";
 import type { Main } from "../main/Main";
+import { applyTableViewSettings } from "../main/gui/TableViewSettings";
 import { SettingsMessages } from "./SettingsMessages";
 import explorer from '/assets/graphics/settings/explorer.png';
 import hoverOverOperator from '/assets/graphics/settings/hover_over_operator.png';
@@ -299,6 +300,36 @@ export var AllSettingsMetadata: GroupOfSettingMetadata[] = [
                     SettingsMessages.DatabaseDiagramBackgroundTransparent,
                     SettingsMessages.DatabaseDiagramBackgroundWhite
                 ],
+            },
+        ]
+    },
+    {
+        settingType: 'group',
+        name: SettingsMessages.TableViewSettingsName,
+        description: SettingsMessages.TableViewSettingsDescription,
+        settings: [
+            {
+                key: "tableView.nullValues",
+                settingType: 'setting',
+                name: SettingsMessages.TableViewNullValuesName,
+                description: SettingsMessages.TableViewNullValuesDescription,
+                type: 'enumeration',
+                optionValues: ["null", "empty"],
+                optionTexts: [
+                    SettingsMessages.TableViewNullValuesNull,
+                    SettingsMessages.TableViewNullValuesEmpty
+                ],
+                action: (main) => applyTableViewSettings(main)
+            },
+            {
+                key: "tableView.editor",
+                restrictiveness: [false, true],
+                settingType: 'setting',
+                name: SettingsMessages.TableViewEditorName,
+                description: SettingsMessages.TableViewEditorDescription,
+                type: 'boolean',
+                optionTexts: [SettingsMessages.yes, SettingsMessages.no],
+                action: (main) => applyTableViewSettings(main)
             },
         ]
     },

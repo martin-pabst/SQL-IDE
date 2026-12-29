@@ -159,3 +159,8 @@
     flex-shrink: 0;
     margin: 0 3px;
 }
+
+/* setting tableView.editor; more specific than the rule for .jo_iconButton in treeview.css */
+.jo_withoutTableEditor .jo_iconButton.jo_editTableButton {
+    display: none;
+}
