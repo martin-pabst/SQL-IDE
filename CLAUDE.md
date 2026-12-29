@@ -18,7 +18,7 @@ npm run build-embedded # tsc + embedded only (vite.config-embedded.ts)
 npx tsc                # type check only (noEmit is set in tsconfig.json)
 ```
 
-- There is no test suite and no linter.
+- There is no linter and no general test suite. `node src/development/AlterTableTest.js` is a regression test for `alter table` and for `alter` as identifier. It runs lexer, parser, translation and sql.js in Node.js, without a browser.
 - Dev pages: `/` = full IDE (needs the backend running on :5500 to log in); `/embedded.html` = embedded demo (works standalone). `.vscode/launch.json` has Chrome debug configs for both.
 - `npm run deploy` (`src/development/ZipAndUpload.js`) uploads `dist/` to the production server over SSH using keys in the git-ignored `intern/` folder. Never run it unless explicitly asked.
 - `npm run build_tools` is stale: `tsconfig_development-tools.json` does not exist.
@@ -45,6 +45,7 @@ The two Vite configs share `vite.config-common.ts`, which injects the `APP_VERSI
 Ctrl+Enter → `ResultsetPresenter.executeSelectedStatements()`:
 - Only the **last** SELECT is actually executed. If it has no `LIMIT`, `limit 100000` is appended.
 - Modifying statements are rewritten by `StatementCleaner` (MySQL → SQLite-compatible CREATE TABLE, batched INSERTs) before execution. `MySqlImporter` uses the same cleaner.
+- `ALTER TABLE` is translated by `AlterTableTranslator`. What SQLite can't do itself becomes a script that rebuilds the table (`SQLiteTableDefinition` splits the CREATE TABLE text and keeps unchanged parts literally). Such scripts are stored as one statement. They start with `/*SQL-IDE:atomic ...*/` followed by the original statement as comment, and `executeSQL` in `AtomicScript.ts` runs them in a transaction with foreign keys off. The format must stay backwards compatible because stored scripts are replayed on every load. Details: `documentation/claude-tasks/alter_table.md`.
 - `DatabaseTool` (`src/client/sqljs-worker/DatabaseTools.ts`) posts queries to the sql.js Web Worker (`sqljsWorker.ts`) and matches replies to callbacks by query id. When `window.jo_doc` is set (embedded in a cross-origin iframe, where workers are blocked), `WorkerSim` runs sql.js on the main thread instead.
 
 ### Database persistence model
@@ -76,6 +77,7 @@ Icons are CSS classes `img_<name>` in `assets/css/icons.css`. Each one shows `as
 ## Conventions and gotchas
 - Relative TS imports mostly use the `.js` extension (`import { Lexer } from "./lexer/Lexer.js"`). Follow the surrounding file.
 - `tsconfig.json` has `strict: false`.
+- `alter` (German for "age") is a common column name. The lexer treats it as a keyword only in front of `table`. It is reserved in SQLite, so SQL that is passed through needs `quoteReservedIdentifiers` (backticks, because SQLite turns an unknown `"alter"` into a string constant).
 - `src/client/main/gui/ProjectExplorerOld.ts` is dead code: nothing imports it.
 - Much code was ported from the Java Online-IDE, so some names are leftovers (e.g. `Formatter` registers for language `myJava`, `spritesheetId` on `Workspace`).
 - Code comments and UI text mix German and English. Commit messages are in English.

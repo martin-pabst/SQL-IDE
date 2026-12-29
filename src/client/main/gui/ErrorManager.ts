@@ -157,6 +157,8 @@ export class ErrorManager {
 
         this.registerLightbulbOnClickFunctions();
 
+        this.main.getResultsetPresenter().showRuntimeErrorsAgain();
+
         return errorCountMap;
 
     }

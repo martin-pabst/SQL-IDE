@@ -307,6 +307,7 @@ export class Lexer {
         } else {
             this.next(); // skip `
             this.pushToken(TokenType.identifier, s, line, column);
+            this.tokenList[this.tokenList.length - 1].isQuotedIdentifier = true;
         }
     }
 
@@ -462,6 +463,7 @@ export class Lexer {
         } else {
             this.pushToken(TokenType.identifier, text, line, column, length);
             this.tokenList[this.tokenList.length - 1].isDoubleQuotedIdentifier = true;
+            this.tokenList[this.tokenList.length - 1].isQuotedIdentifier = true;
         }
 
 
@@ -660,12 +662,10 @@ export class Lexer {
 
         let tt = keywordList[text.toLowerCase()];
 
-        if(tt == TokenType.keywordAlter){
-            let lastLine = this.nonSpaceLastToken?.position.line || -1;
-            if(lastLine == this.line){
-                this.pushToken(TokenType.identifier, text, line, column);
-                return;
-            }
+        // "Alter" is the german word for "age" and therefore often used as column identifier. It is only a keyword if
+        // "table" follows. The parser recognizes the second "alter" in "alter table t alter column c ..." by its position.
+        if(tt == TokenType.keywordAlter && !this.isFollowedByTable(posEnd)){
+            tt = null;
         }
 
         if (tt != null && typeof tt == "number") {
@@ -687,6 +687,15 @@ export class Lexer {
 
         this.pushToken(TokenType.identifier, text, line, column);
 
+    }
+
+    /**
+     * Returns true if the next word after pos (skipping whitespace and comments) is "table"
+     */
+    isFollowedByTable(pos: number): boolean {
+        let regEx = /(?:\s|\/\*[^]*?\*\/|--[^\n]*\n)+table(?![\w$äöüßÄÖÜ])/iy;
+        regEx.lastIndex = pos;
+        return regEx.test(this.input);
     }
 
     isSpace(char: string): boolean {

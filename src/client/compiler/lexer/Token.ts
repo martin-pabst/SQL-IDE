@@ -495,7 +495,8 @@ export type Token = {
     value: string|number|boolean,
     position: TextPosition,
     commentBefore?: Token,
-    isDoubleQuotedIdentifier?: boolean
+    isDoubleQuotedIdentifier?: boolean,
+    isQuotedIdentifier?: boolean    // enclosed in ` or "
 }
 
 export type TokenList = Token[];

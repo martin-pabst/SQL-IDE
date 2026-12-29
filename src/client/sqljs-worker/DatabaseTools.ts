@@ -1,5 +1,6 @@
 import { MainBase } from "../main/MainBase.js";
 import { quoteIdentifier } from "../compiler/parser/SQLQuoting.js";
+import { IndexDefinition, parseIndex } from "../compiler/parser/SQLiteTableDefinition.js";
 import jQuery from "jquery";
 import workerUrl from "./sqljsWorker?worker&url";
 import { WorkerSim } from "./sqljsWorkerSim.js";
@@ -46,6 +47,7 @@ export type TableStructure = {
     columns: ColumnStructure[];
     completeSQL: string;
     type: ("table" | "view");
+    indexes?: IndexDefinition[];    // without those SQLite creates automatically for unique constraints
 }
 
 export type DatabaseStructure = {
@@ -246,25 +248,35 @@ export class DatabaseTool {
         /*
             @see https://stackoverflow.com/questions/6460671/sqlite-schema-information-metadata
         */
-        let sql = `SELECT name, sql, type FROM sqlite_master WHERE type='table' or type='view';`
+        let sql = `SELECT name, sql, type FROM sqlite_master WHERE type='table' or type='view';
+SELECT name, sql, tbl_name as indexed_table FROM sqlite_master WHERE type='index' and sql is not null;`
         let that = this;
 
-        this.executeQuery(sql, (result) => {
-            let sql1 = "";
+        this.executeQuery(sql, (results) => {
+            // results without rows are omitted
+            let result = results.filter(r => r.columns[2] == "type");
+            let indexes = results.find(r => r.columns[2] == "indexed_table")?.values ?? [];
+
+            let structureQueries: string[] = [];
             let values = result[0]?.values;
             let types: ("table" | "view")[] = values?.map(value => value[2]);
 
             values?.forEach(value => {
                 let table = quoteIdentifier(value[0]);
-                sql1 += `PRAGMA table_info(${table});\nPRAGMA foreign_key_list(${table});\nselect count(*) from ${table};\n\n`;
+                structureQueries.push(`PRAGMA table_info(${table});\nPRAGMA foreign_key_list(${table});\nselect count(*) from ${table};\n\n`);
             })
 
-            if (sql1 != "") {
-                this.executeQuery(sql1, (result1) => {
+            if (structureQueries.length > 0) {
+                this.executeStructureQueries(structureQueries, (result1) => {
                     // console.log("DB structure: ");
                     // console.log(result1);
 
                     that.databaseStructure = that.parseDatabaseStructure(result, result1, types)
+
+                    for (let table of that.databaseStructure.tables) {
+                        table.indexes = indexes.filter(index => index[2].toLowerCase() == table.name.toLowerCase())
+                            .map(index => parseIndex(index[0], index[1]));
+                    }
 
                     callback(that.databaseStructure);
 
@@ -286,6 +298,27 @@ export class DatabaseTool {
         });
 
 
+    }
+
+    /**
+     * If a view is erroneous (e.g. because its table has been dropped), then it's treated as a view without columns.
+     */
+    private executeStructureQueries(queries: string[], successCallback: QuerySuccessCallback, errorCallback: QueryErrorCallback) {
+        this.executeQuery(queries.join(""), successCallback, (error) => {
+            if (queries.length == 1) {
+                console.log(error);
+                successCallback([{ columns: ["cid"], values: [] }, { columns: ["count(*)"], values: [[0]] }]);
+                return;
+            }
+
+            // find the erroneous view
+            let middle = Math.floor(queries.length / 2);
+            this.executeStructureQueries(queries.slice(0, middle), (results1) => {
+                this.executeStructureQueries(queries.slice(middle), (results2) => {
+                    successCallback(results1.concat(results2));
+                }, errorCallback);
+            }, errorCallback);
+        });
     }
 
     parseDatabaseStructure(tables: QueryResult[], columns: QueryResult[], types: ("table" | "view")[]): DatabaseStructure {
@@ -335,7 +368,8 @@ export class DatabaseTool {
                 let enumValues: string[] = [];
 
                 if (type.indexOf("Enum") >= 0) {
-                    let rs = `"${name}" ${type}.* check\\("${name}" in \\((.*)\\)\\)`;
+                    // non-greedy, as columns added with alter table may follow on the same line
+                    let rs = `"${name}" ${type}.*? check\\("${name}" in \\((.*?)\\)\\)`;
                     let regEx = new RegExp(rs);
                     let match = tableSQL.match(regEx);
                     if (match != null) {
@@ -379,7 +413,7 @@ export class DatabaseTool {
                     let table = tableNameToStructureMap.get(cs.referencesRawData[2]?.toLocaleLowerCase());
                     // SQlite doesn't remove foreign key references to columns of a dropped table
                     if (table == null) continue;
-                    let column = table.columns.find(c => c.name.toLocaleLowerCase() == cs.referencesRawData[4].toLocaleLowerCase());
+                    let column = table.columns.find(c => c.name.toLocaleLowerCase() == cs.referencesRawData[4]?.toLocaleLowerCase());
                     cs.references = column;
                 }
             }

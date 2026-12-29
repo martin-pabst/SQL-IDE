@@ -16,6 +16,7 @@ export type CompletionHint = {
     hintColumnsOfTable?: string,
     hintTables: boolean,
     hintKeywords: string[],
+    hintIdentifiers?: string[],     // e.g. names of constraints
     dontHint?: string[],
     praefix?: string,
     suffix?: string
@@ -73,7 +74,7 @@ export class Module {
     }
 
     addCompletionHint(fromPosition: TextPosition, toPosition: TextPosition, hintColumns: boolean | string, hintTables: boolean,
-        hintKeywords: string[], dontHint?: string[], praefix: string = "", suffix: string = "") {
+        hintKeywords: string[], dontHint?: string[], praefix: string = "", suffix: string = ""): CompletionHint {
         let ch: CompletionHint = {
             fromColumn: fromPosition.column,
             fromLine: fromPosition.line,
@@ -96,6 +97,8 @@ export class Module {
             }
             chList.push(ch);
         }
+
+        return ch;
     }
 
     getSQLSTatementsAtSelection(sel: monaco.Selection): SQLStatement[] {

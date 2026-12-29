@@ -111,58 +111,78 @@ export class MySqlImporter {
 
         this.createTableNodes = m.sqlStatements.filter(st => st.ast.type == TokenType.keywordCreate).map(st => <CreateTableNode>st.ast);
         this.insertNodes = m.sqlStatements.filter(st => st.ast.type == TokenType.keywordInsert).map(st => <InsertNode>st.ast);
-        this.tableModifyingNodes = m.sqlStatements.filter(st => st.ast.type == TokenType.keywordAlter &&
-            (<AlterTableNode>st.ast).kind == "omittedKind").map(st => <AlterTableNode>st.ast);
+        this.tableModifyingNodes = m.sqlStatements.filter(st => st.ast.type == TokenType.keywordAlter).map(st => <AlterTableNode>st.ast);
+
+        // The alterations are integrated into the create table statements.
+        let statements = m.sqlStatements.filter(st => st.ast.type != TokenType.keywordAlter);
+        let names = this.createTableNodes.map(node => node.identifier.toLocaleLowerCase());
 
         for (let tmn of this.tableModifyingNodes) {
             let createTableNode = this.findCreateTableNode(tmn.tableIdentifier);
             if (createTableNode == null) continue;
 
-            if (tmn.primaryKeys != null) {
-                createTableNode.combinedPrimaryKeyColumns = tmn.primaryKeys;
-                createTableNode.columnList.forEach(c => c.isPrimary = false);
-            }
-
-            if (tmn.autoIncrementColumn != null) {
-                let pcn = this.findCreateTableColumnNode(createTableNode, tmn.autoIncrementColumn);
-                if (pcn != null) pcn.isPrimary = true;
-            }
-
-            if (tmn.modifyColumnInfo != null) {
-                for (let mci of tmn.modifyColumnInfo) {
-                    let mcn = this.findCreateTableColumnNode(createTableNode, mci.identifier);
-                    let index = createTableNode.columnList.indexOf(mcn);
-                    createTableNode.columnList.splice(index, 1, mci);
-                }
-            }
-
-            if (tmn.foreignKeys != null) {
-                for (let fk of tmn.foreignKeys) {
-                    createTableNode.foreignKeyInfoList.push(fk);
-                }
-            }
-
-            if (tmn.indices != null) {
-                for (let index of tmn.indices) {
-                    m.sqlStatements.push({
-                        acceptedBySQLite: true,
-                        from: null, to: null, hasErrors: false,
-                        ast: {
-                            type: TokenType.keywordIndex,
-                            columnIdentifier: index.column,
-                            indexIdentifier: index.index_name,
-                            tableIdentifier: tmn.tableIdentifier,
-                            unique: index.unique,
-                            position: null, endPosition: null, symbolTable: null
-                        },
-                        sql: `create ${index.unique ? 'unique ' : ''}index ${quoteIdentifier(index.index_name)} on ${quoteIdentifier(tmn.tableIdentifier)}(${quoteIdentifier(index.column)});`,
-                        resultTypes: []
-                    })
+            for (let action of tmn.actions) {
+                switch (action.kind) {
+                    case "addPrimaryKey":
+                        createTableNode.combinedPrimaryKeyColumns = action.columns.map(c => c.name);
+                        createTableNode.columnList.forEach(c => c.isPrimary = false);
+                        break;
+                    case "modifyColumn":
+                        let columnNode = this.findCreateTableColumnNode(createTableNode, action.column.name);
+                        if (columnNode != null && action.columnDef.baseType != null) {
+                            createTableNode.columnList.splice(createTableNode.columnList.indexOf(columnNode), 1, action.columnDef);
+                        }
+                        break;
+                    case "addForeignKey":
+                        createTableNode.foreignKeyInfoList.push(action.foreignKeyInfo);
+                        break;
+                    case "addIndex":
+                        // SQLite: names of indexes are unique within the whole database
+                        let name = (action.indexName?.name ?? action.columns.map(c => c.name).join("_")) + "_idx";
+                        if (names.indexOf(name.toLocaleLowerCase()) >= 0) name = createTableNode.identifier + "_" + name;
+                        names.push(name.toLocaleLowerCase());
+                        statements.push(this.makeCreateIndexStatement(createTableNode.identifier, name, action.unique, action.columns.map(c => c.name)));
+                        break;
                 }
             }
         }
 
-        return this.makeDatabase(m.sqlStatements);
+        this.createTableNodes.forEach(node => this.checkAutoIncrement(node));
+
+        return this.makeDatabase(statements);
+    }
+
+    /**
+     * SQLite allows autoincrement only if the column is the only one of the primary key.
+     */
+    private checkAutoIncrement(node: CreateTableNode) {
+        for (let column of node.columnList) {
+            if (!column.isAutoIncrement || column.isPrimary) continue;
+            let primaryKey = node.combinedPrimaryKeyColumns.map(c => c.toLocaleLowerCase());
+            if (primaryKey.length == 1 && primaryKey[0] == column.identifier.toLocaleLowerCase()) {
+                node.combinedPrimaryKeyColumns = [];
+                column.isPrimary = true;
+            } else if (primaryKey.length > 0 || node.columnList.some(c => c.isPrimary)) {
+                column.isAutoIncrement = false;
+            }
+        }
+    }
+
+    private makeCreateIndexStatement(table: string, name: string, unique: boolean, columns: string[]): SQLStatement {
+        return {
+            acceptedBySQLite: true,
+            from: null, to: null, hasErrors: false,
+            ast: {
+                type: TokenType.keywordIndex,
+                columnIdentifier: columns.join(", "),
+                indexIdentifier: name,
+                tableIdentifier: table,
+                unique: unique,
+                position: null, endPosition: null, symbolTable: null
+            },
+            sql: `create ${unique ? 'unique ' : ''}index ${quoteIdentifier(name)} on ${quoteIdentifier(table)}(${columns.map(c => quoteIdentifier(c)).join(", ")});`,
+            resultTypes: []
+        }
     }
 
     private findCreateTableNode(tableIdentifier: string): CreateTableNode {

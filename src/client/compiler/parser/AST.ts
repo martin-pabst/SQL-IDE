@@ -77,7 +77,8 @@ export type CreateTableNode = {
 
     columnList: CreateTableColumnNode[],
     combinedPrimaryKeyColumns: string[],
-    uniqueConstraints: string[][],
+    primaryKeyName?: string,
+    uniqueConstraints: UniqueConstraintInfo[],
     foreignKeyInfoList: ForeignKeyInfo[]
 }
 
@@ -95,8 +96,15 @@ export type CreateViewNode = {
 
 
 
+export type UniqueConstraintInfo = {
+    name?: string,
+    columns: string[]
+}
+
 export type ForeignKeyInfo = {
+    name?: string,      // constraint <name> foreign key...
     column: string,
+    columnPosition?: TextPosition,
     referencesTable: string,
     referencesColumn: string,
     referencesPosition: TextPosition,
@@ -115,6 +123,7 @@ export type CreateTableColumnNode = {
     foreignKeyInfo?: ForeignKeyInfo,
     defaultValue?: string,
     notNull: boolean,
+    isUnique?: boolean,
     collate?: string,
     referencesPosition?: TextPosition,
 }
@@ -154,7 +163,37 @@ export type CreateIndexNode = {
     unique: boolean
 }
 
-export type AlterTableKind = "renameTable" | "renameColumn" | "addColumn" | "dropColumn" | "omittedKind";
+export type NameWithPosition = {
+    name: string,
+    position: TextPosition
+}
+
+export type AlterTableAction = {
+    position?: TextPosition,
+    placementPosition?: TextPosition,   // position of "first" or "after <column>" (MySQL)
+    cascadePosition?: TextPosition
+} & (
+    { kind: "renameTable", newName: NameWithPosition } |
+    { kind: "renameColumn", column: NameWithPosition, newName: NameWithPosition } |
+    { kind: "addColumn", column: NameWithPosition, columnDef: CreateTableColumnNode } |
+    { kind: "dropColumn", column: NameWithPosition } |
+    // set data type: only datatype and parameters of columnDef are relevant
+    { kind: "setDataType", column: NameWithPosition, columnDef: CreateTableColumnNode } |
+    { kind: "modifyColumn", column: NameWithPosition, columnDef: CreateTableColumnNode } |
+    { kind: "setDefault", column: NameWithPosition, defaultValue: string, defaultType: SQLBaseType, defaultPosition: TextPosition } |
+    { kind: "dropDefault", column: NameWithPosition } |
+    { kind: "setNotNull", column: NameWithPosition } |
+    { kind: "dropNotNull", column: NameWithPosition } |
+    { kind: "addPrimaryKey", constraintName?: string, columns: NameWithPosition[] } |
+    { kind: "addForeignKey", foreignKeyInfo: ForeignKeyInfo } |
+    { kind: "addIndex", indexName?: NameWithPosition, unique: boolean, columns: NameWithPosition[] } |
+    { kind: "dropPrimaryKey" } |
+    { kind: "dropConstraint", constraint: NameWithPosition } |
+    { kind: "dropForeignKey", constraint: NameWithPosition } |
+    { kind: "dropIndex", constraint: NameWithPosition } |
+    { kind: "renameIndex", index: NameWithPosition, newName: NameWithPosition } |
+    { kind: "tableOption" }     // e.g. auto_increment = 10 in MySQL dumps
+)
 
 export type AlterTableNode = {
     type: TokenType.keywordAlter,
@@ -164,19 +203,12 @@ export type AlterTableNode = {
     tableIdentifier: string,
     tableIdentifierPosition: TextPosition, 
 
-    kind: AlterTableKind,
-    newTableName?: string, // case "renameTable"
-    oldColumnName?: string, // case "renameColumn" | "dropColumn"
-    oldColumnPosition?: TextPosition;
-    newColumnName?: string, // case "renameColumn" | "addColumn"
-    columnDef?: CreateTableColumnNode  // case "addColumn"
-    columnDefBegin?: TextPosition;
+    // MySQL dumps contain statements with several actions. In the editor only one action per statement is
+    // allowed (see SymbolResolver).
+    actions: AlterTableAction[],
 
-    primaryKeys?: string[];
-    indices?: {index_name: string, column: string, unique: boolean}[];
-    foreignKeys?: ForeignKeyInfo[];
-    autoIncrementColumn?: string;
-    modifyColumnInfo?: CreateTableColumnNode[];
+    /** First syntax error. The editor executes erroneous statements if they are selected together with correct ones. */
+    syntaxError?: string
 }
 
 export type DropTableNode = {

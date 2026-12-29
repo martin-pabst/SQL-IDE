@@ -270,6 +270,23 @@ export class SQLTextEnumType extends SQLBaseType {
 
 }
 
+/**
+ * Checks if a constant can be used as default value of a column.
+ */
+export function defaultValueFits(constantType: SQLBaseType, value: string, columnType: SQLType): boolean {
+    let baseType: SQLBaseType = columnType instanceof SQLDerivedType ? columnType.baseType : <SQLBaseType>columnType;
+    if (constantType == null || baseType == null || constantType.name == "null") return true;
+
+    if (baseType instanceof SQLTextEnumType) return baseType.values.indexOf(value) >= 0;
+    if (baseType instanceof SQLNumberEnumType) return baseType.values.indexOf(Number(value)) >= 0;
+
+    // as in MySQL boolean values are the numbers 0 and 1
+    if (baseType.name == "boolean" && constantType.name == "integer") return value == "0" || value == "1";
+    if (constantType.name == "boolean" && numberTypes.indexOf(baseType.name) >= 0) return true;
+
+    return constantType.canCastTo(baseType);
+}
+
 let tens: number[] = [1, 10, 100, 1000, 100000, 100000, 1000000, 10000000, 100000000, 1000000000];
 
 export class SQLDerivedType extends SQLType {

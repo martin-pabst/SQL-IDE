@@ -2,6 +2,7 @@ import { DatabaseTool } from "../../sqljs-worker/DatabaseTools.js";
 import { isDate, isDateTime, isTime } from "../../../tools/StringTools.js";
 import { Error, ErrorLevel } from "../lexer/Lexer.js";
 import { TextPosition, TokenType, TokenTypeReadable } from "../lexer/Token.js";
+import { checkAlterTable } from "./AlterTableChecker.js";
 import { AlterTableNode, BinaryOpNode, ColumnNode, CreateTableNode, CreateViewNode, DeleteNode, DotNode, DropTableNode, GroupByNode, IdentifierNode, InsertNode, MethodcallNode, SelectNode, TableOrSubqueryNode, TermNode, UpdateNode } from "./AST.js";
 import { Module } from "./Module.js";
 import { SQLMethodStore } from "./SQLMethods.js";
@@ -268,53 +269,8 @@ export class SymbolResolver {
             return;
         }
 
-        let table = node.symbolTable.findTable(node.tableIdentifier);
-        if (table == null) {
-            this.pushError("Die Tabelle " + node.tableIdentifier + " ist nicht bekannt.", "error", node.tableIdentifierPosition);
-        }
-
-        let oldColumn: Column = null;
-        if (node.oldColumnName != null) {
-            oldColumn = table.columns.find(c => c.identifier.toLocaleLowerCase() == node.oldColumnName.toLocaleLowerCase());
-            if (oldColumn == null) {
-                this.pushError("Die Tabelle " + node.tableIdentifier + " hat keine Spalte mit dem Bezeichner " + node.oldColumnName, "error", node.oldColumnPosition);
-            }
-        }
-
-        switch (node.kind) {
-            case "dropColumn":
-                // nothing to do as node.oldColumnName is checked above
-                break;
-            case "addColumn":
-                let columnNode = node.columnDef;
-                if (columnNode == null) break;
-                if (columnNode.foreignKeyInfo != null && columnNode.baseType != null) {
-                    let fki = columnNode.foreignKeyInfo;
-                    let tables = this.getCurrentSymbolTable().findTables(fki.referencesTable);
-                    if (tables.length == 1) {
-                        let table = tables[0].table;
-                        let column = table.columns.find(c => c.identifier == fki.referencesColumn);
-                        if (column != null && column.type != null) {
-                            if (!column.isPrimaryKey) {
-                                this.pushError("Die referenzierte Spalte " + fki.referencesTable + "." + fki.referencesColumn + " ist kein Primärschlüssel.", "warning", columnNode.referencesPosition);
-                            }
-                            if (!column.type.canCastTo(columnNode.baseType)) {
-                                this.pushError("Der Datentyp " + columnNode.baseType.toString() + " der Spalte " + columnNode.identifier +
-                                    " kann nicht in den Datentyp " + column.type.toString() + " der referenzierten Spalte " + table.identifier + "." +
-                                    column.identifier + " umgewandelt werden.", "error", columnNode.referencesPosition);
-                            }
-                        }
-                    }
-                }
-                break;
-            case "renameColumn":
-                // nothing to do as node.oldColumnName is checked above
-                break;
-            case "renameTable":
-                // nothing to do 
-                break;
-            default:
-                break;
+        for (let problem of checkAlterTable(node, this.databaseTool.databaseStructure)) {
+            this.pushError(problem.text, problem.level, problem.position);
         }
     }
 

@@ -172,6 +172,16 @@ export class MyCompletionItemProvider implements monaco.languages.CompletionItem
         let praefix: string = completionHint.praefix == null ? "" : completionHint.praefix;
         let suffix: string = completionHint.suffix == null ? "" : completionHint.suffix;
 
+        for (let identifier of completionHint.hintIdentifiers ?? []) {
+            completionItems.push({
+                label: identifier,
+                filterText: identifier,
+                insertText: identifier,
+                kind: monaco.languages.CompletionItemKind.Reference,
+                range: undefined
+            });
+        }
+
         if (!(completionHint.hintTables || completionHint.hintColumns)) {
             return;
         }
@@ -363,8 +373,8 @@ export class MyCompletionItemProvider implements monaco.languages.CompletionItem
 
         this.keywordCompletionItems.set("alter",
             {
-                label: "alter table <Tabelle> <rename to, rename column, add column, drop column>",
-                detail: "Anweisung zum Ändern des Schemas (alter table <Tabelle> <rename to, rename column, add column, drop column>)",
+                label: "alter table <Tabelle> <add, drop, alter, modify, rename> ...",
+                detail: "Anweisung zum Ändern des Schemas (alter table <Tabelle> <add, drop, alter, modify, rename> ...)",
                 filterText: 'alter',
                 // insertText: "while(${1:Bedingung}){\n\t$0\n}",
                 insertText: `alter table `,

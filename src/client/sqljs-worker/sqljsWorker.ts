@@ -1,3 +1,4 @@
+import { executeSQL } from './AtomicScript.js'
 import initSqlJs from 'sql.js/dist/sql-wasm'
 import wasmUrl from 'sql.js/dist/sql-wasm.wasm?url' // vite magic: get url as string, let vite track the dependency
 
@@ -32,7 +33,7 @@ function worker(event) {
                 //@ts-ignore
                 return postMessage({
                     id: data["id"],
-                    results: db.exec(data["sql"], data["params"], config)
+                    results: executeSQL(db, data["sql"], data["params"], config)
                 });
             case "each":
                 if (db === null) {

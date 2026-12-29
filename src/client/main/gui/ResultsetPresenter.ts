@@ -3,8 +3,9 @@ import { TokenType } from "../../compiler/lexer/Token.js";
 import { Parser, SQLStatement } from "../../compiler/parser/Parser.js";
 import { Table } from "../../compiler/parser/SQLTable.js";
 import { SQLType } from "../../compiler/parser/SQLTypes.js";
-import { quoteIdentifier } from "../../compiler/parser/SQLQuoting.js";
+import { quoteIdentifier, quoteReservedIdentifiers } from "../../compiler/parser/SQLQuoting.js";
 import { StatementCleaner } from "../../compiler/parser/StatementCleaner.js";
+import { AlterTableTranslator, translateAlterTableError } from "../../compiler/parser/AlterTableTranslator.js";
 import { QueryResult } from "../../sqljs-worker/DatabaseTools.js";
 import { DOM } from "../../../tools/DOM.js";
 import { downloadFile } from "../../../tools/HtmlTools.js";
@@ -49,6 +50,9 @@ export class ResultsetPresenter {
     resultColumnTypes: SQLType[];
 
     writeQueryListeners: WriteQueryListener[] = [];
+
+    /** Errors of the last execution and the state of the editor at this time */
+    private runtimeErrors: { errors: RuntimeError[], model: monaco.editor.ITextModel, version: number } = null;
 
     $resultHeader: JQuery<HTMLDivElement>;
     $resultBody: JQuery<HTMLDivElement>;
@@ -302,7 +306,14 @@ export class ResultsetPresenter {
                                 main.networkManager.getNewStatements(workspace, (allStatements, firstNewStatementIndex) => {
                                     database.statements = allStatements;
                                     database.version = firstNewStatementIndex + allStatements.length - 1;
-                                    this.resetDatabase(database, () => onFinished?.());
+                                    this.resetDatabase(database, (replayErrors) => {
+                                        // Our statements were successful in step 2 but may fail after those of the other users.
+                                        if (!onFinished) {
+                                            let lostStatements = this.getErrorsOfStatements(sucessfullyExecutedModifyingStatements, replayErrors);
+                                            if (lostStatements.length > 0) this.showErrors(errors.concat(lostStatements));
+                                        }
+                                        onFinished?.();
+                                    });
                                 }, onFinished)
 
 
@@ -331,12 +342,27 @@ export class ResultsetPresenter {
     }
 
     /**
+     * @param replayErrors errors reported by DatabaseTool.initializeWorker
+     */
+    private getErrorsOfStatements(statements: SQLStatement[], replayErrors: string[]): RuntimeError[] {
+        const praefix = "Error while setting up database: ";
+        let errors: RuntimeError[] = [];
+        for (let statement of statements) {
+            let suffix = ", query: " + (statement.sqlCleaned ?? statement.sql);
+            let error = replayErrors.find(e => e.endsWith(suffix));
+            if (error == null) continue;
+            errors.push({ statement: statement, message: translateAlterTableError(error.substring(praefix.length, error.length - suffix.length)) });
+        }
+        return errors;
+    }
+
+    /**
      * Rebuilds the database and the write history from database.statements.
      */
-    resetDatabase(database: WDatabase, callback?: () => void) {
+    resetDatabase(database: WDatabase, callback?: (errors: string[]) => void) {
         this.main.getHistoryViewer().clearAndShowStatements(database.statements);
-        this.main.getDatabaseTool().initializeWorker(database.templateDump, database.statements, () => {
-            callback?.();
+        this.main.getDatabaseTool().initializeWorker(database.templateDump, database.statements, (errors) => {
+            callback?.(errors);
             this.main.getDatabaseExplorer().refresh();
         })
     }
@@ -392,10 +418,17 @@ export class ResultsetPresenter {
                     }
                     statement.sql += " limit 100000";
                 }
-                this.main.getDatabaseTool().executeQuery(statement.sql,
+                this.main.getDatabaseTool().executeQuery(quoteReservedIdentifiers(statement.sql),
                     (results) => { this.presentResultsIntern(statement.sql, results, statement.resultTypes); callback1(); },
                     (error) => { errors.push({ statement: statement, message: error }); callback1(); });
             }
+        } else if (statement.ast.type == TokenType.keywordAlter) {
+            new AlterTableTranslator(this.main.getDatabaseTool()).translate(statement.ast, statement.sql).then(sql => {
+                statement.sqlCleaned = sql;
+                console.log(sql);
+                this.main.getDatabaseTool().executeQuery(sql, (results) => { successfullyExecutedModifyingStatements.push(statement); callback1(); },
+                    (error) => { errors.push({ statement: statement, message: translateAlterTableError(error) }); callback1(); });
+            }, (error: Error) => { errors.push({ statement: statement, message: error.message }); callback1(); });
         } else {
             let sql = statement.isGenerated ? statement.sql : new StatementCleaner().clean(statement);
             console.log(sql);
@@ -485,7 +518,21 @@ export class ResultsetPresenter {
 
 
 
-    showErrors(errors: RuntimeError[]) {
+    /**
+     * If a statement changes the structure of the database then all files are compiled again, and ErrorManager replaces the
+     * content of the errors tab. Errors of the last execution must stay visible until the user changes the text.
+     */
+    showRuntimeErrorsAgain() {
+        let model = this.main.getMonacoEditor().getModel();
+        if (this.runtimeErrors == null || this.runtimeErrors.errors.length == 0 || model == null
+            || this.runtimeErrors.model != model || this.runtimeErrors.version != model.getVersionId()) return;
+        this.showErrors(this.runtimeErrors.errors, false);
+    }
+
+    showErrors(errors: RuntimeError[], activateTab: boolean = true) {
+
+        let model = this.main.getMonacoEditor().getModel();
+        this.runtimeErrors = { errors: errors, model: model, version: model?.getVersionId() };
 
         let errorsTab = this.tabManager.getTabByName('Errors');
 
@@ -498,7 +545,7 @@ export class ResultsetPresenter {
         if (errors.length == 0) return;
 
         let mousePointer = window.PointerEvent ? "pointer" : "mouse";
-        $runtimeErrorsTabHeading.trigger(mousePointer + "down");
+        if (activateTab) $runtimeErrorsTabHeading.trigger(mousePointer + "down");
 
         let $errorList = jQuery('<div class="jo_errorlist"></div>');
         $runtimeErrorsTab.append($errorList);
@@ -530,7 +577,7 @@ export class ResultsetPresenter {
             monaco.editor.colorize(query, "vscSQL", {}).then(
                 (html) => { $sqlDiv.html(html) });
 
-            let $messageDiv = jQuery('<div class="jo_sqlErrorMessage">' + error.message + '</div>');
+            let $messageDiv = jQuery('<div class="jo_sqlErrorMessage"></div>').text(error.message);    // may contain values of the database
             $errorLine.append($messageDiv);
 
         }

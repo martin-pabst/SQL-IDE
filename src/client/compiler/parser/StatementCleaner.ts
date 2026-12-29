@@ -1,7 +1,7 @@
 import { TokenType } from "../lexer/Token.js";
-import { ASTNode, ConstantNode, CreateTableColumnNode, CreateTableNode, ForeignKeyInfo, InsertNode } from "./AST.js";
+import { ConstantNode, CreateTableColumnNode, CreateTableNode, ForeignKeyInfo, InsertNode } from "./AST.js";
 import { SQLStatement } from "./Parser.js";
-import { quoteIdentifier, stringToLiteral } from "./SQLQuoting.js";
+import { quoteIdentifier, quoteReservedIdentifiers, stringToLiteral } from "./SQLQuoting.js";
 
 export class StatementCleaner {
 
@@ -14,15 +14,20 @@ export class StatementCleaner {
                 return statement.sqlCleaned;
             case TokenType.keywordInsert:
                 if(statement.ast.select != null){
-                    return statement.sql;
+                    return this.cleanOtherStatement(statement);
                 } else {
                     statement.sqlCleaned = this.cleanInsertStatement(statement.ast);
                     return statement.sqlCleaned;
                 }
             default:
-                return statement.sql;
-                break;
+                return this.cleanOtherStatement(statement);
         }
+    }
+
+    private cleanOtherStatement(statement: SQLStatement): string {
+        let sql = quoteReservedIdentifiers(statement.sql);
+        if (sql != statement.sql) statement.sqlCleaned = sql;
+        return sql;
     }
 
 
@@ -80,11 +85,11 @@ export class StatementCleaner {
         }
 
         if (pkc.length > 0) {
-            st += `,\n   primary key(${this.escapeIdentifiers(pkc).join(", ")})`;
+            st += `,\n   ${this.constraintPraefix(ast.primaryKeyName)}primary key(${this.escapeIdentifiers(pkc).join(", ")})`;
         }
 
         if (ast.uniqueConstraints.length > 0) {
-            st += ",\n   " + ast.uniqueConstraints.map(uk => 'unique(' + this.escapeIdentifiers(uk).join(", ") + ")").join(",\n   ");
+            st += ",\n   " + ast.uniqueConstraints.map(uk => this.constraintPraefix(uk.name) + 'unique(' + this.escapeIdentifiers(uk.columns).join(", ") + ")").join(",\n   ");
         }
 
         st += '\n);';
@@ -92,8 +97,12 @@ export class StatementCleaner {
         return st;
     }
 
+    constraintPraefix(name: string | undefined): string {
+        return name ? `constraint ${this.escapeIdentifier(name)} ` : "";
+    }
+
     cleanForeignKeyInfo(fki: ForeignKeyInfo): string {
-        let fkiString = `foreign key (${this.escapeIdentifier(fki.column)}) references ${this.escapeIdentifier(fki.referencesTable)}(${this.escapeIdentifier(fki.referencesColumn)})`;
+        let fkiString = this.constraintPraefix(fki.name) + `foreign key (${this.escapeIdentifier(fki.column)}) references ${this.escapeIdentifier(fki.referencesTable)}(${this.escapeIdentifier(fki.referencesColumn)})`;
         if (fki.onDelete) {
             fkiString += ` on delete ` + fki.onDelete;
         }
@@ -126,11 +135,14 @@ export class StatementCleaner {
         if (column.isAutoIncrement) {
             st += " autoincrement";
         }
+        if (column.isUnique && !column.isPrimary && !column.isAutoIncrement) {
+            st += " unique";
+        }
         if (column.foreignKeyInfo != null) {
             let fki = column.foreignKeyInfo;
             let c: string = fki.referencesColumn;
             if (fki.referencesTable) c = this.escapeIdentifier(fki.referencesTable) + "(" + this.escapeIdentifier(c) + ")";
-            st += " references " + c;
+            st += (fki.name ? " " + this.constraintPraefix(fki.name) : " ") + "references " + c;
             if(fki.onDelete){
                 st += " on delete " + fki.onDelete;
             }

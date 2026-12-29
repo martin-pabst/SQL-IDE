@@ -1,10 +1,12 @@
 import * as monaco from 'monaco-editor';
 import { Error, ErrorLevel } from "../lexer/Lexer.js";
 import { TextPosition, Token, TokenList, TokenType, TokenTypeReadable } from "../lexer/Token.js";
-import { AlterTableNode, ASTNode, BracketsNode, ColumnNode, ConstantNode, CreateTableColumnNode, CreateTableNode, CreateViewNode, DeleteNode, DropTableNode, ForeignKeyInfo, GroupByNode, IdentifierNode, InsertNode, LimitNode, ListNode, OmittedStatementNode, OrderByNode, SelectNode, TableNode, TableOrSubqueryNode, TermNode, UpdateNode } from "./AST.js";
-import { Module } from "./Module.js";
+import { AlterTableAction, AlterTableNode, ASTNode, BracketsNode, ColumnNode, ConstantNode, CreateTableColumnNode, CreateTableNode, CreateViewNode, DeleteNode, DropTableNode, ForeignKeyInfo, GroupByNode, IdentifierNode, InsertNode, LimitNode, ListNode, NameWithPosition, OmittedStatementNode, OrderByNode, SelectNode, TableNode, TableOrSubqueryNode, TermNode, UpdateNode } from "./AST.js";
+import { CompletionHint, Module } from "./Module.js";
+import { AlterTableMessages } from "./AlterTableMessages.js";
+import { ConstraintKind, getNamedConstraintsAndIndexes } from "./SQLiteTableDefinition.js";
 import { stringToLiteral } from "./SQLQuoting.js";
-import { SQLBaseType, SQLNumberEnumType, SQLTextEnumType, SQLType } from "./SQLTypes.js";
+import { defaultValueFits, SQLBaseType, SQLNumberEnumType, SQLTextEnumType, SQLType } from "./SQLTypes.js";
 
 export type SQLStatement = {
     ast: ASTNode,
@@ -541,169 +543,433 @@ export class Parser {
     parseAlterTable(): AlterTableNode {
 
         let startPosition = this.getCurrentPosition();
+        let errorListLength = this.errorList.length;
         this.nextToken(); // skip "alter"
 
         let node: AlterTableNode = {
             type: TokenType.keywordAlter,
-            kind: null,
             position: startPosition,
             endPosition: this.getEndOfPosition(this.getCurrentPosition()),
             symbolTable: null,
             tableIdentifier: null,
             tableIdentifierPosition: null,
+            actions: []
         }
 
-        if (!this.expect(TokenType.keywordTable, true)) {
-            this.addCompletionHintHere(false, false, ["table"], 1);
-        }
+        this.expect(TokenType.keywordTable, true);
 
         this.addCompletionHintHere(false, true, [], 1);
-        if (!this.expect(TokenType.identifier, false)) return node;
+        if (!this.expect(TokenType.identifier, false)) {
+            node.syntaxError = this.errorList[this.errorList.length - 1].text;
+            return node;
+        }
 
         node.tableIdentifier = <string>this.cct.value;
         node.tableIdentifierPosition = this.getCurrentPosition();
         this.nextToken();
-        node.endPosition = this.getCurrentPosition();
 
-        this.addCompletionHintHere(false, false, ["rename to", "rename column", "add column", "drop column"], 1);
+        while (true) {
+            let errorCount = this.getErrorCount();
 
-        switch (this.tt) {
-            case TokenType.keywordRename: this.parseRenameTableOrColumn(node); break;
-            case TokenType.keywordAdd: this.parseAlterTableAdd(node); break;
-            case TokenType.keywordDrop: this.parseDropColumn(node); break;
-            default:
-                this.pushError("Erwartet wird rename to, rename column, add column oder drop column");
+            let action = this.parseAlterTableAction(node.tableIdentifier);
+            if (action != null) node.actions.push(action);
+
+            if (this.getErrorCount() > errorCount) this.skipRestOfAlterTableAction();
+
+            if (!this.comesToken(TokenType.comma, true)) break;
         }
+
+        node.endPosition = this.getEndOfCurrentToken();
+        node.syntaxError = this.errorList.slice(errorListLength).find(error => error.level == "error")?.text;
 
         return node;
     }
 
-    parseRenameTableOrColumn(node: AlterTableNode) {
+    getErrorCount(): number {
+        return this.errorList.filter(error => error.level == "error").length;
+    }
 
-        this.nextToken();
-        if (!this.comesToken(TokenType.keywordTo)) {
-            this.addCompletionHintHere(node.tableIdentifier, false, ["column", "to"], 3);
+    /**
+     * Skips tokens up to next comma, semicolon or statement to avoid follow-up errors.
+     */
+    skipRestOfAlterTableAction() {
+        const beginStatementTokens = [TokenType.keywordSelect, TokenType.keywordUpdate, TokenType.keywordCreate, TokenType.keywordInsert,
+        TokenType.keywordDelete, TokenType.keywordDrop, TokenType.keywordAlter];
+        let bracketDepth = 0;
+
+        while (!this.isEnd() && this.tt != TokenType.semicolon) {
+            if (this.tt == TokenType.comma && bracketDepth <= 0) return;
+            if (beginStatementTokens.indexOf(this.tt) >= 0 && this.position.line > this.lastToken.position.line) return;
+            if (this.tt == TokenType.leftBracket) bracketDepth++;
+            if (this.tt == TokenType.rightBracket) bracketDepth--;
+            this.nextToken();
         }
-        node.endPosition = this.getEndOfCurrentToken();
+    }
+
+    /**
+     * Some words (alter, type, data, change, after, check, ...) are no keywords because they are often used as identifiers.
+     * This method returns true if the current token is the given word (without quotes).
+     */
+    comesWord(word: string): boolean {
+        return this.tt == TokenType.identifier && !this.cct.isQuotedIdentifier && ("" + this.cct.value).toLowerCase() == word;
+    }
+
+    /**
+     * Parses the next token if it is an identifier. Otherwise pushes the given error.
+     */
+    parseName(errorIfMissing: (found: string) => string): NameWithPosition | null {
+        if (!this.comesToken(TokenType.identifier)) {
+            this.pushError(errorIfMissing("" + this.cct.value));
+            return null;
+        }
+        let name = { name: <string>this.cct.value, position: this.getCurrentPosition() };
+        this.nextToken();
+        return name;
+    }
+
+    parseColumnName(table: string): NameWithPosition | null {
+        this.addCompletionHintHere(table, false, [], 3);
+        return this.parseName((found) => AlterTableMessages.ColumnIdentifierExpected(table, found));
+    }
+
+    parseAlterTableAction(table: string): AlterTableAction | null {
+
+        this.addCompletionHintHere(false, false, ["rename to", "rename column", "rename index", "add", "add column", "add primary key",
+            "add constraint", "add unique", "add index", "drop column", "drop primary key", "drop foreign key", "drop constraint", "drop index",
+            "alter column", "modify column"], 1);
+
+        let position = this.getCurrentPosition();
+        let action: AlterTableAction | null = null;
+
+        switch (this.tt) {
+            case TokenType.keywordRename:
+                action = this.parseAlterTableRename(table);
+                break;
+            case TokenType.keywordAdd:
+                action = this.parseAlterTableAdd(table);
+                break;
+            case TokenType.keywordDrop:
+                action = this.parseAlterTableDrop(table);
+                break;
+            case TokenType.keywordModify:
+                action = this.parseModifyColumn(table);
+                break;
+            case TokenType.keywordAutoincrement:    // alter table t modify id int auto_increment, auto_increment = 10;
+                this.nextToken();
+                this.comesToken(TokenType.equal, true);
+                this.expect(TokenType.integerConstant, true);
+                action = { kind: "tableOption" };
+                break;
+            default:
+                if (this.comesWord("alter")) {
+                    action = this.parseAlterColumn(table);
+                } else if (this.comesWord("change")) {
+                    this.pushError(AlterTableMessages.ChangeColumnNotSupported());
+                } else {
+                    this.pushError(AlterTableMessages.ActionExpected("" + this.cct.value));
+                }
+        }
+
+        if (action == null) return null;
+
+        action.position = position;
+
+        if (action.kind == "addColumn" || action.kind == "modifyColumn") {
+            let placementPosition = this.getCurrentPosition();
+            if (this.comesToken(TokenType.keywordFirst, true)) {
+                action.placementPosition = placementPosition;
+            } else if (this.comesWord("after")) {
+                this.nextToken();
+                action.placementPosition = placementPosition;
+                this.parseColumnName(table);
+            }
+        }
+
+        if (["dropColumn", "dropConstraint", "dropForeignKey", "dropPrimaryKey"].indexOf(action.kind) >= 0) {
+            this.comesToken(TokenType.keywordRestrict, true);
+            if (this.comesToken(TokenType.keywordCascade)) {
+                action.cascadePosition = this.getCurrentPosition();
+                this.nextToken();
+            }
+        }
+
+        return action;
+    }
+
+    parseAlterTableRename(table: string): AlterTableAction | null {
+        this.nextToken(); // skip "rename"
+
+        this.addCompletionHintHere(false, false, ["column", "to", "index"], 3);
 
         switch (this.tt) {
             case TokenType.keywordTo:
+            case TokenType.keywordAs:
                 this.nextToken();
-                node.endPosition = this.getEndOfCurrentToken();
-                node.kind = "renameTable";
-                if (this.comesToken(TokenType.identifier)) {
-                    node.newTableName = <string>this.cct.value;
-                    this.nextToken();
-                    node.endPosition = this.getEndOfCurrentToken();
-                } else {
-                    this.pushError("Erwartet wird der neue Tabellenname.");
-                }
-                return;
+                let newTableName = this.parseName(AlterTableMessages.NewIdentifierExpected);
+                if (newTableName == null) return null;
+                return { kind: "renameTable", newName: newTableName };
             case TokenType.keywordColumn:
                 this.nextToken();
-                node.endPosition = this.getEndOfCurrentToken();
-                this.addCompletionHintHere(node.tableIdentifier, false, [], 3);
-                if (!this.comesToken(TokenType.identifier)) {
-                    this.pushError("Erwartet wird der Name einer Spalte der Tabelle " + node.tableIdentifier + ".");
-                    return;
-                }
-                node.kind = "renameColumn";
-                node.oldColumnName = <string>this.cct.value;
-                node.oldColumnPosition = this.getCurrentPosition();
+                let column = this.parseColumnName(table);
+                if (column == null) return null;
+                let newColumnName = this.parseToNewName();
+                if (newColumnName == null) return null;
+                return { kind: "renameColumn", column: column, newName: newColumnName };
+            case TokenType.keywordIndex:
+            case TokenType.keywordKey:
                 this.nextToken();
-                this.addCompletionHintHere(false, false, ["to"], 3);
-                node.endPosition = this.getEndOfCurrentToken();
-                if (!this.expect(TokenType.keywordTo, true)) return;
-                node.endPosition = this.getEndOfCurrentToken();
-                if (this.comesToken(TokenType.identifier)) {
-                    node.newColumnName = <string>this.cct.value;
-                    this.nextToken();
-                    node.endPosition = this.getEndOfCurrentToken();
-                } else {
-                    this.pushError("Erwartet wird der neue Spaltenname.");
-                }
-                return;
+                let index = this.parseConstraintOrIndexName(table, ["index"]);
+                if (index == null) return null;
+                let newIndexName = this.parseToNewName();
+                if (newIndexName == null) return null;
+                return { kind: "renameIndex", index: index, newName: newIndexName };
             default:
-                this.pushError("Erwartet wird das Schlüsselwort 'to' (zum Umbenennen der Tabelle) oder das Schlüsselwort 'column' (zum Umbenennen einer Spalte).")
-                return;
+                this.pushError(AlterTableMessages.RenameWhat());
+                return null;
         }
-
-
-
     }
 
+    parseToNewName(): NameWithPosition | null {
+        this.addCompletionHintHere(false, false, ["to"], 3);
+        if (!this.expect(TokenType.keywordTo, true)) return null;
+        return this.parseName(AlterTableMessages.NewIdentifierExpected);
+    }
 
-    parseDropColumn(node: AlterTableNode) {
-        this.nextToken(); // skip 'drop'
+    parseConstraintOrIndexName(table: string, kinds: ConstraintKind[]): NameWithPosition | null {
+        let tableStructure = this.module.main?.getDatabaseTool()?.databaseStructure?.tables
+            .find(t => t.name.toLowerCase() == table.toLowerCase());
+        let names = (tableStructure == null ? [] : getNamedConstraintsAndIndexes(tableStructure))
+            .filter(c => kinds.indexOf(c.kind) >= 0).map(c => c.name);
+
+        this.addCompletionHintHere(false, false, [], 3).hintIdentifiers = names;
+
+        return this.parseName(AlterTableMessages.ConstraintIdentifierExpected);
+    }
+
+    parseAlterTableDrop(table: string): AlterTableAction | null {
+        this.nextToken(); // skip "drop"
+
+        this.addCompletionHintHere(table, false, ["column", "primary key", "foreign key", "constraint", "index"], 3);
+
+        switch (this.tt) {
+            case TokenType.keywordPrimary:
+                this.nextToken();
+                if (!this.expect(TokenType.keywordKey, true)) return null;
+                return { kind: "dropPrimaryKey" };
+            case TokenType.keywordForeign:
+                this.nextToken();
+                if (!this.expect(TokenType.keywordKey, true)) return null;
+                let foreignKey = this.parseConstraintOrIndexName(table, ["foreign"]);
+                return foreignKey == null ? null : { kind: "dropForeignKey", constraint: foreignKey };
+            case TokenType.keywordConstraint:
+                this.nextToken();
+                let constraint = this.parseConstraintOrIndexName(table, ["foreign", "unique", "primary", "check"]);
+                return constraint == null ? null : { kind: "dropConstraint", constraint: constraint };
+            case TokenType.keywordIndex:
+            case TokenType.keywordKey:
+                this.nextToken();
+                let index = this.parseConstraintOrIndexName(table, ["index", "unique"]);
+                return index == null ? null : { kind: "dropIndex", constraint: index };
+            case TokenType.keywordColumn:
+                this.nextToken();
+                break;
+            case TokenType.identifier:
+                if (this.comesWord("check") && this.ct[1].tt == TokenType.identifier) {
+                    this.pushError(AlterTableMessages.CheckNotSupported());
+                    return null;
+                }
+                break;
+        }
+
+        let column = this.parseColumnName(table);
+        return column == null ? null : { kind: "dropColumn", column: column };
+    }
+
+    parseAlterTableAdd(table: string): AlterTableAction | null {
+        this.nextToken(); // skip "add"
+
+        this.addCompletionHintHere(false, false, ["column", "primary key", "foreign key", "constraint", "unique", "index"], 3);
+
+        let constraintName: NameWithPosition = null;
+        if (this.comesToken(TokenType.keywordConstraint, true)) {
+            // the name is optional: add constraint primary key (id)
+            if (this.tt == TokenType.identifier && !(this.comesWord("check") && this.ct[1].tt == TokenType.leftBracket)) {
+                constraintName = this.parseName(AlterTableMessages.ConstraintIdentifierExpected);
+            }
+            this.addCompletionHintHere(false, false, ["primary key", "foreign key", "unique"], 3);
+            if ([TokenType.keywordPrimary, TokenType.keywordForeign, TokenType.keywordUnique].indexOf(this.tt) < 0) {
+                this.pushError(this.comesWord("check") ? AlterTableMessages.CheckNotSupported() : AlterTableMessages.ConstraintKindExpected());
+                return null;
+            }
+        }
+
+        switch (this.tt) {
+            case TokenType.keywordPrimary:
+                this.nextToken();
+                if (!this.expect(TokenType.keywordKey, true)) return null;
+                let primaryKeyColumns = this.parseKeyParts(table);
+                if (primaryKeyColumns == null) return null;
+                return { kind: "addPrimaryKey", constraintName: constraintName?.name, columns: primaryKeyColumns };
+            case TokenType.keywordForeign:
+                let fki = this.parseForeignKeyDefinition(table);
+                if (fki == null) return null;
+                fki.name = constraintName?.name;
+                return { kind: "addForeignKey", foreignKeyInfo: fki };
+            case TokenType.keywordUnique:
+            case TokenType.keywordIndex:
+            case TokenType.keywordKey:
+                let unique = this.tt == TokenType.keywordUnique;
+                this.nextToken();
+                if (unique && (this.tt == TokenType.keywordIndex || this.tt == TokenType.keywordKey)) this.nextToken();
+                let indexName = constraintName;
+                if (this.comesToken(TokenType.identifier)) {
+                    indexName = this.parseName(AlterTableMessages.ConstraintIdentifierExpected);
+                }
+                let indexColumns = this.parseKeyParts(table);
+                if (indexColumns == null) return null;
+                return { kind: "addIndex", unique: unique, indexName: indexName, columns: indexColumns };
+        }
+
+        if (this.comesWord("check") && this.ct[1].tt == TokenType.leftBracket) {
+            this.pushError(AlterTableMessages.CheckNotSupported());
+            return null;
+        }
+
         this.comesToken(TokenType.keywordColumn, true);
-        node.oldColumnPosition = this.getCurrentPosition();
-        this.addCompletionHintHere(node.tableIdentifier, false, [], 3);
 
-        node.kind = "dropColumn";
-        node.endPosition = this.getEndOfCurrentToken();
+        let column = this.parseName((found) => AlterTableMessages.ColumnIdentifierExpected(table, found));
+        if (column == null) return null;
 
-        if (this.comesToken(TokenType.identifier)) {
-            node.oldColumnName = <string>this.cct.value;
+        return { kind: "addColumn", column: column, columnDef: this.parseColumnDefinitionAfterIdentifier(column.name, column.position, false) };
+    }
+
+    /**
+     * (a, b(10), c desc)
+     */
+    parseKeyParts(hintColumns: boolean | string): NameWithPosition[] | null {
+        if (!this.expect(TokenType.leftBracket, true)) return null;
+
+        let columns: NameWithPosition[] = [];
+
+        while (true) {
+            this.addCompletionHintHere(hintColumns, false, []);
+            if (!this.expect(TokenType.identifier, false)) return null;
+            columns.push({ name: <string>this.cct.value, position: this.getCurrentPosition() });
             this.nextToken();
-        } else {
-            this.pushError("Erwartet wird der Bezeichner der Spalte, die gelöscht werden soll.");
+
+            if (this.comesToken(TokenType.leftBracket, true)) {     // MySQL: length of prefix
+                this.expect(TokenType.integerConstant, true);
+                this.expect(TokenType.rightBracket, true);
+            }
+
+            this.skip([TokenType.keywordAscending, TokenType.keywordDescending]);
+
+            if (!this.comesToken(TokenType.comma, true)) break;
         }
 
+        if (!this.expect(TokenType.rightBracket, true)) return null;
+        return columns;
     }
 
-    parseAlterTableAdd(node: AlterTableNode) {
-        do {
-            this.nextToken(); // skip "add" or ","
-            this.comesToken(TokenType.keywordAdd, true);
-            let unique: boolean = false;
-            switch (this.tt) {
-                case TokenType.keywordColumn:
-                    this.parseAddColumn(node);
-                    break;
-                case TokenType.keywordPrimary:
-                    this.parseAddPrimaryKey(node);
-                    break;
-                case TokenType.keywordUnique:
+    parseModifyColumn(table: string): AlterTableAction | null {
+        this.nextToken(); // skip "modify"
+        this.addCompletionHintHere(table, false, ["column"], 3);
+        this.comesToken(TokenType.keywordColumn, true);
+
+        let column = this.parseColumnName(table);
+        if (column == null) return null;
+
+        return { kind: "modifyColumn", column: column, columnDef: this.parseColumnDefinitionAfterIdentifier(column.name, column.position, false) };
+    }
+
+    parseAlterColumn(table: string): AlterTableAction | null {
+        this.nextToken(); // skip "alter"
+        this.addCompletionHintHere(table, false, ["column"], 3);
+
+        // alter index ... visible, alter constraint ... enforced (MySQL)
+        if ([TokenType.keywordIndex, TokenType.keywordConstraint].indexOf(this.tt) >= 0) {
+            this.pushError(AlterTableMessages.ColumnIdentifierExpected(table, "" + this.cct.value));
+            return null;
+        }
+
+        this.comesToken(TokenType.keywordColumn, true);
+
+        let column = this.parseColumnName(table);
+        if (column == null) return null;
+
+        this.addCompletionHintHere(false, false, ["set data type", "set default", "drop default", "set not null", "drop not null", "type"], 3);
+
+        switch (this.tt) {
+            case TokenType.keywordSet:
+                this.nextToken();
+                this.addCompletionHintHere(false, false, ["data type", "default", "not null"], 3);
+                if (this.comesToken(TokenType.keywordDefault, true)) {
+                    let defaultPosition = this.getCurrentPosition();
+                    let defaultType = this.getTypeOfDefaultValue();
+                    let defaultValue = this.parseDefaultValue(null);
+                    if (defaultValue == null) {
+                        // functions like now() are only ignored in column definitions
+                        this.pushError(AlterTableMessages.DefaultValueExpected("" + this.lastToken.value), "error", defaultPosition);
+                        return null;
+                    }
+                    return {
+                        kind: "setDefault", column: column, defaultValue: defaultValue,
+                        defaultType: defaultType, defaultPosition: defaultPosition
+                    }
+                }
+                if (this.comesToken(TokenType.keywordNot, true)) {
+                    if (!this.expect(TokenType.keywordNull, true)) return null;
+                    return { kind: "setNotNull", column: column };
+                }
+                if (this.comesWord("data")) {
                     this.nextToken();
-                    unique = true;
-                    this.expect([TokenType.keywordIndex, TokenType.keywordKey], false);
-                case TokenType.keywordKey:
-                case TokenType.keywordIndex:
-                    this.parseAddIndex(node, unique);
-                    break;
-                case TokenType.keywordModify:
-                    this.parseModifyColumn(node);
-                    break;
-                case TokenType.keywordConstraint:
-                    this.parseAddConstraint(node);
-                    break;
-                default:
-                    this.parseAddColumn(node);
-                    break;
-            }
-        } while (this.tt == TokenType.comma);
-    }
-
-    parseAddConstraint(node: AlterTableNode) {
-        this.nextToken(); // skip "constraint"
-        if (!this.expect(TokenType.identifier)) return;
-
-        if (this.comesToken(TokenType.keywordForeign)) {
-            let fki = this.parseForeignKeyDefinition();
-            if (fki != null) {
-                if (node.foreignKeys == null) node.foreignKeys = [];
-                node.foreignKeys.push(fki);
-                node.kind = "omittedKind";
-            }
+                    if (this.comesWord("type")) return this.parseSetDataType(column);
+                }
+                break;
+            case TokenType.keywordDrop:
+                this.nextToken();
+                this.addCompletionHintHere(false, false, ["default", "not null"], 3);
+                if (this.comesToken(TokenType.keywordDefault, true)) {
+                    return { kind: "dropDefault", column: column };
+                }
+                if (this.comesToken(TokenType.keywordNot, true)) {
+                    if (!this.expect(TokenType.keywordNull, true)) return null;
+                    return { kind: "dropNotNull", column: column };
+                }
+                break;
+            case TokenType.identifier:
+            case TokenType.keywordEnum:
+                if (this.comesWord("type")) return this.parseSetDataType(column);
+                return { kind: "modifyColumn", column: column, columnDef: this.parseColumnDefinitionAfterIdentifier(column.name, column.position, false) };
         }
 
+        this.pushError(AlterTableMessages.AlterColumnContinuation(column.name));
+        return null;
     }
 
-    parseForeignKeyDefinition(): ForeignKeyInfo {
+    parseSetDataType(column: NameWithPosition): AlterTableAction | null {
+        this.nextToken(); // skip "type"
+
+        let columnDef = this.makeColumnDefinitionNode(column.name, column.position);
+        if (!this.parseDataType(columnDef)) return null;
+
+        if ([TokenType.keywordNot, TokenType.keywordNull, TokenType.keywordDefault, TokenType.keywordPrimary, TokenType.keywordUnique,
+        TokenType.keywordReferences, TokenType.keywordAutoincrement].indexOf(this.tt) >= 0) {
+            this.pushError(AlterTableMessages.OnlyDatatypeAllowed());
+            return null;
+        }
+
+        return { kind: "setDataType", column: column, columnDef: columnDef };
+    }
+
+    parseForeignKeyDefinition(hintColumns: boolean | string = false): ForeignKeyInfo {
         let fki: ForeignKeyInfo = { column: "", referencesTable: "", referencesColumn: "", referencesPosition: this.getCurrentPosition() };
         if (!this.expect(TokenType.keywordForeign)) return;
         if (!this.expect(TokenType.keywordKey)) return;
+        this.skip(TokenType.identifier);    // MySQL: optional index name
         if (!this.expect(TokenType.leftBracket)) return;
+
+        if (hintColumns) this.addCompletionHintHere(hintColumns, false, []);
 
         if (!this.comesToken(TokenType.identifier)) {
             this.pushError("Der Bezeichner der Fremdschlüsselspalte wird erwartet.");
@@ -711,6 +977,7 @@ export class Parser {
         }
 
         fki.column = <string>this.cct.value;
+        fki.columnPosition = this.getCurrentPosition();
         this.nextToken();
 
         if (!this.expect(TokenType.rightBracket)) return;
@@ -810,71 +1077,6 @@ export class Parser {
         }
 
 
-    }
-
-    parseModifyColumn(node: AlterTableNode) {
-        this.nextToken();
-        let modifyColumnInfo = this.parseColumnDefinition(false);
-        if (modifyColumnInfo != null) {
-            if (node.modifyColumnInfo == null) node.modifyColumnInfo = [];
-            node.modifyColumnInfo.push(modifyColumnInfo);
-        }
-    }
-
-    parseAddPrimaryKey(node: AlterTableNode) {
-        this.nextToken(); // skip "primary"
-        node.primaryKeys = [];
-        if (this.expect(TokenType.keywordKey, true) && this.expect(TokenType.leftBracket, false)) {
-            do {
-                this.nextToken();
-                if (this.tt == TokenType.identifier) {
-                    node.primaryKeys.push(<string>this.cct.value);
-                    this.nextToken();
-                }
-            } while (this.tt == TokenType.comma)
-        }
-        if (this.expect(TokenType.rightBracket, true)) {
-            node.kind = "omittedKind";
-            return node;
-        }
-
-        return null;
-    }
-
-    parseAddIndex(node: AlterTableNode, unique: boolean) {
-        this.nextToken(); // skip "key" | "index"
-
-        let index = { index_name: "", column: "", unique: unique }
-        if (this.tt == TokenType.identifier) {
-            index.index_name = <string>this.cct.value + '_idx';
-            this.nextToken();
-        } else {
-            this.pushError("Erwartet wird der Bezeichner des Index.");
-            return null;
-        }
-
-        if (!this.expect(TokenType.leftBracket, true)) return null;
-        if (this.tt == TokenType.identifier) {
-            index.column = <string>this.cct.value;
-            this.nextToken();
-            if (node.indices == null) node.indices = [];
-            node.indices.push(index);
-        } else {
-            this.pushError("Erwartet wird der Bezeichner der Spalte, für die ein Index erstellt werden soll.");
-            return null;
-        }
-
-        node.kind = "omittedKind";
-        this.expect(TokenType.rightBracket, true);
-
-        return null;
-    }
-
-    parseAddColumn(node: AlterTableNode) {
-        node.kind = "addColumn";
-        this.comesToken(TokenType.keywordColumn, true);
-        node.columnDefBegin = this.getCurrentPosition();
-        node.columnDef = this.parseColumnDefinition(false);
     }
 
     parseDropTableOrView(): DropTableNode {
@@ -1179,8 +1381,12 @@ export class Parser {
         while (this.tt != TokenType.rightBracket) {
             if (!first) this.expect(TokenType.comma, true);
             first = false;
+            let constraintName: string = undefined;
             if (this.comesToken(TokenType.keywordConstraint, true)) {
-                this.expect(TokenType.identifier, true);
+                if (this.expect(TokenType.identifier, false)) {
+                    constraintName = <string>this.cct.value;
+                    this.nextToken();
+                }
                 this.expect([TokenType.keywordForeign, TokenType.keywordPrimary, TokenType.keywordUnique], false);
             }
 
@@ -1188,21 +1394,21 @@ export class Parser {
                 case TokenType.keywordPrimary:
                     if (primaryKeyAlreadyDefined) this.pushError("Je Tabelle darf nur ein einziger Primärschlüssel definiert werden.", "error", this.getCurrentPosition());
                     this.parsePrimaryKeyTerm(primaryKeyAlreadyDefined, node);
+                    node.primaryKeyName = constraintName;
                     primaryKeyAlreadyDefined = true;
                     break;
                 case TokenType.keywordKey:   //   KEY `CountryCode` (`CountryCode`),
                     this.nextToken();
                     this.comesToken(TokenType.identifier, true);
-                    this.comesToken(TokenType.leftBracket, true);
-                    this.comesToken(TokenType.identifier, true);
-                    this.comesToken(TokenType.rightBracket, true);
+                    this.parseKeyParts(false);
                     break;
                 case TokenType.keywordUnique:
-                    this.parseUniqueTerm(node);
+                    this.parseUniqueTerm(node, constraintName);
                     break;
                 case TokenType.keywordForeign:
                     let fki = this.parseForeignKeyDefinition();
                     if (fki != null) {
+                        fki.name = constraintName;
                         node.foreignKeyInfoList.push(fki);
                     }
                     break;
@@ -1300,12 +1506,19 @@ export class Parser {
         }
     }
 
-    parseUniqueTerm(node: CreateTableNode) {
+    parseUniqueTerm(node: CreateTableNode, constraintName?: string) {
         this.nextToken(); // skip "unique"
+
+        // MySQL: unique key <name> (<columns>)
+        this.skip([TokenType.keywordKey, TokenType.keywordIndex]);
+        if (this.comesToken(TokenType.identifier)) {
+            constraintName = <string>this.cct.value;
+            this.nextToken();
+        }
 
         let columns: string[] = node.columnList.map(c => c.identifier);
         let uniqueConstraint: string[] = [];
-        node.uniqueConstraints.push(uniqueConstraint);
+        node.uniqueConstraints.push({ name: constraintName, columns: uniqueConstraint });
 
         this.addCompletionHintHere(false, false, columns);
         if (this.comesToken(TokenType.leftBracket)) {
@@ -1341,7 +1554,22 @@ export class Parser {
         let identifier = <string>this.cct.value;
         this.nextToken();
 
-        let node: CreateTableColumnNode = {
+        return this.parseColumnDefinitionAfterIdentifier(identifier, position, primaryKeyAlreadyDefined);
+
+    }
+
+    parseColumnDefinitionAfterIdentifier(identifier: string, position: TextPosition, primaryKeyAlreadyDefined: boolean): CreateTableColumnNode {
+        let node = this.makeColumnDefinitionNode(identifier, position);
+
+        if (this.parseDataType(node)) {
+            this.parseColumnAttributes(node, primaryKeyAlreadyDefined);
+        }
+
+        return node;
+    }
+
+    makeColumnDefinitionNode(identifier: string, position: TextPosition): CreateTableColumnNode {
+        return {
             type: TokenType.columnDef,
             identifier: identifier,
             isPrimary: false,
@@ -1350,30 +1578,28 @@ export class Parser {
             baseType: null,
             notNull: false
         }
-
-        this.parseType(node, primaryKeyAlreadyDefined);
-
-        return node;
-
     }
 
-    addCompletionHintHere(hintColumns: boolean | string, hintTables: boolean, hints: string[], additionalColumns: number = 0, praefix: string = "", suffix: string = "") {
+    addCompletionHintHere(hintColumns: boolean | string, hintTables: boolean, hints: string[], additionalColumns: number = 0, praefix: string = "", suffix: string = ""): CompletionHint {
         let pos0 = this.lastToken.position;
         let pos1 = this.getCurrentPosition();
         pos1.column += 1 + additionalColumns
-        this.module.addCompletionHint(this.getEndOfPosition(pos0), pos1, hintColumns, hintTables, hints, null, praefix, suffix);
+        return this.module.addCompletionHint(this.getEndOfPosition(pos0), pos1, hintColumns, hintTables, hints, null, praefix, suffix);
     }
 
     identifierMap: { [key: string]: string } = { 'year': 'int', 'binary': 'varchar', 'varbinary': 'varchar' };
 
-    parseType(node: CreateTableColumnNode, primaryKeyAlreadyDefined: boolean) {
+    /**
+     * Parses datatype and parameters. Returns false if there is no datatype.
+     */
+    parseDataType(node: CreateTableColumnNode): boolean {
 
         let datatypes = SQLBaseType.baseTypes.map(type => type.toString());
         this.addCompletionHintHere(false, false, datatypes);
 
         if (!this.expect([TokenType.identifier, TokenType.keywordEnum], false)) {
             this.pushError("Erwartet wird ein Datentyp. Gefunden wurde: " + this.cct.value);
-            return;
+            return false;
         }
 
         let type: SQLBaseType;
@@ -1469,17 +1695,21 @@ export class Parser {
         }
 
 
+        return true;
+    }
+
+    parseColumnAttributes(node: CreateTableColumnNode, primaryKeyAlreadyDefined: boolean) {
 
         // primary key autoincrement
         // references table(column)
         // not null
         if (this.tt != TokenType.comma) {
-            this.addCompletionHintHere(false, false, ["primary key", "references", "not null"]);
+            this.addCompletionHintHere(false, false, ["primary key", "references", "not null", "default", "unique"]);
         }
 
         let alreadySeenKeywords: TokenType[] = [];
 
-        while ([TokenType.keywordOn, TokenType.keywordCharacter, TokenType.keywordComment, TokenType.keywordAutoincrement, TokenType.keywordKey, TokenType.keywordPrimary, TokenType.keywordNot, TokenType.keywordReferences, TokenType.keywordCollate, TokenType.keywordDefault].indexOf(this.tt) >= 0) {
+        while ([TokenType.keywordOn, TokenType.keywordCharacter, TokenType.keywordComment, TokenType.keywordAutoincrement, TokenType.keywordKey, TokenType.keywordPrimary, TokenType.keywordUnique, TokenType.keywordNot, TokenType.keywordNull, TokenType.keywordReferences, TokenType.keywordCollate, TokenType.keywordDefault].indexOf(this.tt) >= 0) {
             if (alreadySeenKeywords.indexOf(this.tt) >= 0) {
                 this.pushError('Das Schlüsselwort ' + TokenTypeReadable[this.tt] + " darf bei der Definition einer Spalte nicht öfters als ein Mal vorkommen.");
             }
@@ -1494,12 +1724,20 @@ export class Parser {
                     if (this.tt == TokenType.equal) {
                         this.nextToken();
                         this.expect(TokenType.integerConstant);
-                    } else {
-                        //@ts-ignore
-                        if (this.tt == TokenType.comma && this.ct[1].tt == TokenType.keywordAutoincrement) {
-                            this.nextToken();
-                        }
                     }
+                    break;
+                case TokenType.keywordKey:      // MySQL: abbreviation of primary key
+                    if (primaryKeyAlreadyDefined) this.pushError("In einer Tabelle darf es nur einen einzigen primary key geben.");
+                    this.nextToken();
+                    node.isPrimary = true;
+                    break;
+                case TokenType.keywordUnique:
+                    this.nextToken();
+                    this.skip(TokenType.keywordKey);
+                    node.isUnique = true;
+                    break;
+                case TokenType.keywordNull:
+                    this.nextToken();
                     break;
                 case TokenType.keywordPrimary:
                     if (primaryKeyAlreadyDefined) this.pushError("In einer Tabelle darf es nur einen einzigen primary key geben.");
@@ -1539,29 +1777,7 @@ export class Parser {
                     break;
                 case TokenType.keywordDefault:
                     this.nextToken();
-
-                    if (this.ct[1].tt == TokenType.leftBracket && this.ct[2].tt == TokenType.rightBracket) {
-                        this.nextToken();
-                        this.nextToken();
-                        this.nextToken();
-                        break;
-                    }
-
-                    node.defaultValue = <string>this.cct.value;
-                    if (typeof this.cct.value == "string" && node.defaultValue.toLowerCase() != 'null') {
-                        node.defaultValue = stringToLiteral(node.defaultValue);
-                    }
-                    //@ts-ignore
-                    if (this.tt == TokenType.keywordNull) {
-                        this.nextToken();
-                        break;
-                    } else if ([TokenType.identifier, TokenType.integerConstant, TokenType.floatingPointConstant, TokenType.stringConstant].indexOf(this.tt) >= 0) {
-                        let constantType = SQLBaseType.fromConstantType(this.tt);
-                        if (!constantType.canCastTo(type)) {
-                            this.pushError("Die Konstante hinter 'default' passt nicht zum Datentyp der Spalte.");
-                        }
-                        this.nextToken();
-                    }
+                    node.defaultValue = this.parseDefaultValue(node.baseType);
                     break;
                 case TokenType.keywordComment:
                     this.nextToken(); // Skip "comment"
@@ -1577,6 +1793,49 @@ export class Parser {
             }
         }
 
+    }
+
+    static defaultValueTokens: TokenType[] = [TokenType.keywordNull, TokenType.identifier, TokenType.integerConstant,
+    TokenType.floatingPointConstant, TokenType.stringConstant, TokenType.booleanConstant];
+
+    getTypeOfDefaultValue(): SQLBaseType {
+        // "abc" is an identifier but used as string constant
+        return SQLBaseType.fromConstantType(this.tt == TokenType.identifier ? TokenType.stringConstant : this.tt);
+    }
+
+    /**
+     * Parses the value after the keyword default and returns it as SQL literal.
+     * Returns undefined if there is no value or if it is a function call.
+     */
+    parseDefaultValue(columnType: SQLBaseType | null): string | undefined {
+
+        let isFunctionCall = this.ct[1].tt == TokenType.leftBracket && this.ct[2].tt == TokenType.rightBracket;
+
+        if (isFunctionCall || ["current_timestamp", "current_date", "current_time"].some(word => this.comesWord(word))) {
+            // Databases are rebuilt by executing all statements again, so inserted records would get different values each time.
+            this.pushError(AlterTableMessages.DefaultFunctionIgnored("" + this.cct.value), "info");
+            this.nextToken();
+            if (isFunctionCall) {
+                this.nextToken();
+                this.nextToken();
+            }
+            return undefined;
+        }
+
+        if (Parser.defaultValueTokens.indexOf(this.tt) < 0) {
+            this.pushError(AlterTableMessages.DefaultValueExpected("" + this.cct.value));
+            return undefined;
+        }
+
+        if (columnType != null && !defaultValueFits(this.getTypeOfDefaultValue(), "" + this.cct.value, columnType)) {
+            this.pushError(AlterTableMessages.DefaultDoesntFit());
+        }
+
+        let value = "" + this.cct.value;
+        if (this.tt == TokenType.stringConstant || this.tt == TokenType.identifier) value = stringToLiteral(value);
+        this.nextToken();
+
+        return value;
     }
 
 

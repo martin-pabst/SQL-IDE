@@ -1,3 +1,4 @@
+import { executeSQL } from './AtomicScript.js';
 import {createDb} from './sqljsWorkerTools.js';
 
 import initSqlJs from 'sql.js/dist/sql-wasm'
@@ -66,7 +67,7 @@ export class WorkerSim {
                     //@ts-ignore
                     return this.postMessageToClient({
                         id: data["id"],
-                        results: this.db.exec(data["sql"], data["params"], config)
+                        results: executeSQL(this.db, data["sql"], data["params"], config)
                     });
                 case "each":
                     if (this.db === null) {
