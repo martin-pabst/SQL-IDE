@@ -19,6 +19,19 @@ export function escapeHtml(unsafe: string): string {
        .replace(/'/g, "&#039;");
 }
 
+/**
+ * Messages of the compiler contain text of the user's program, but also <br> and <b> to format hints. All other characters are
+ * escaped, so nobody can execute scripts in the browser of someone who opens the program (e.g. of a teacher).
+ */
+export function messageToHtml(message: string): string {
+  return message.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/&lt;(br|b|\/b)&gt;/g, "<$1>");
+}
+
+/** see messageToHtml */
+export function messageToText(message: string): string {
+  return message.replace(/<br>/g, "\n").replace(/<\/?b>/g, "");
+}
+
 export function dateToString(date: Date): string{
   return `${twoDez(date.getDate())}.${twoDez(date.getMonth() + 1)}.${date.getFullYear()}, ${twoDez(date.getHours())}:${twoDez(date.getMinutes())}`;
 }
@@ -170,3 +183,52 @@ export function isDate(inputText: string) {
       // Match the date format through regular expression
       return inputText.match(timeformat) != null;
   }
+
+/**
+ * Accepts YYYY-MM-DD, YYYY/MM/DD and the German notation DD.MM.YYYY.
+ * @returns YYYY-MM-DD or null if text is not a valid date
+ */
+export function parseDate(text: string): string | null {
+    let year: string, month: string, day: string;
+
+    let match = text.match(/^(\d{4})([-\/])(\d{1,2})\2(\d{1,2})$/);
+    if (match) {
+        [, year, , month, day] = match;
+    } else {
+        match = text.match(/^(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})$/);
+        if (!match) return null;
+        [, day, month, year] = match;
+    }
+
+    let y = Number(year), m = Number(month), d = Number(day);
+    if (m < 1 || m > 12) return null;
+
+    let isLeapYear = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
+    let daysInMonth = [31, isLeapYear ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][m - 1];
+    if (d < 1 || d > daysInMonth) return null;
+
+    return `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`;
+}
+
+/**
+ * Accepts h:mm and h:mm:ss
+ * @returns hh:mm:ss or null if text is not a valid time
+ */
+export function parseTime(text: string): string | null {
+    let match = text.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+    if (!match) return null;
+    if (Number(match[1]) > 23 || Number(match[2]) > 59 || Number(match[3] ?? 0) > 59) return null;
+    return `${match[1].padStart(2, "0")}:${match[2]}:${match[3] ?? "00"}`;
+}
+
+/**
+ * Accepts date and time in the notations of parseDate and parseTime, separated by spaces or T. The time may be omitted.
+ * @returns yyyy-mm-dd hh:mm:ss or null if text is not a valid timestamp
+ */
+export function parseDateTime(text: string): string | null {
+    let match = text.trim().match(/^([^\sT]+)(?:(?:\s+|T)(\S+))?$/);
+    if (!match) return null;
+    let date = parseDate(match[1]);
+    let time = parseTime(match[2] ?? "00:00:00");
+    return date && time ? date + " " + time : null;
+}

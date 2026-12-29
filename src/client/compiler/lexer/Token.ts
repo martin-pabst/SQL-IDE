@@ -8,10 +8,10 @@ export enum TokenType {
     booleanConstant,
     stringConstant,
     charConstant,
+    blobConstant, // x'41'
     true,
     false,
     // keywords
-    keywordRename,
     keywordDistinct,
     keywordTo,
     keywordAlter,
@@ -24,43 +24,24 @@ export enum TokenType {
     keywordValues,
     keywordUpdate,
     keywordSet,
-    keywordNo,
-    keywordUse,
     keywordCreate,
     keywordReferences,
     keywordPrimary,
     keywordForeign,
     keywordTable,
-    keywordSchema,
-    keywordTables,
-    keywordColumn,
     keywordDrop,
     keywordUnique,
-    keywordKey,
     keywordIndex,
     keywordConstraint,
-    keywordModify,
-    keywordCascade,
-    keywordRestrict,
-    keywordAction,
-    keywordAutoincrement,
     keywordFrom,
     keywordWhere,
     keywordGroup,
     keywordBy,
     keywordHaving,
     keywordOrder,
-    keywordAscending,
-    keywordDescending,
-    keywordNulls,
-    keywordFirst,
-    keywordLast,
     keywordIs,
     keywordNull,
-    keywordDatabase,
     keywordUnion,
-    keywordView,
-    keywordEnum,
     keywordBetween,
     keywordNotBetween,
     keywordNotLike,
@@ -84,20 +65,17 @@ export enum TokenType {
     keywordLike,
     keywordCollate,
     keywordDefault,
-    keywordComment,
-    keywordEngine,
-    keywordCharset,
-    keywordCharacter,
     
-    keywordStart,
-    keywordTransaction,
-    keywordIf,
     keywordExists,
-
-    keywordLock,
-    keywordUnlock,
-    keywordWrite,
-    keywordRead,
+    keywordAll,
+    keywordExcept,
+    keywordIntersect,
+    keywordUsing,
+    keywordCase,
+    keywordWhen,
+    keywordThen,
+    keywordElse,
+    keywordEscape,
 
     // brackets
     leftBracket, // ()
@@ -133,6 +111,9 @@ export enum TokenType {
     // |
     pipe,
 
+    // &, ~, ^
+    ampersand, tilde, caret,
+
     // @
     at,
 
@@ -163,6 +144,10 @@ export enum TokenType {
     // Program statement types:
     
     // additional AST node types
+    keywordView,
+    cast,
+    windowDefinition,
+    dropIndex,
     constantNode,
     callMethod,
     unaryOp,
@@ -188,10 +173,10 @@ export var TokenTypeReadable: {[tt: number]: string} = {
     get [TokenType.booleanConstant]() { return LexerMessages.BooleanConstant() },
     get [TokenType.stringConstant]() { return LexerMessages.StringConstant() },
     get [TokenType.charConstant]() { return LexerMessages.CharConstant() },
+    get [TokenType.blobConstant]() { return LexerMessages.BlobConstant() },
     [TokenType.true]: "true",
     [TokenType.false]: "false",
     // keywords
-    [TokenType.keywordRename]: "rename",
     [TokenType.keywordDistinct]: "distinct",
     [TokenType.keywordTo]: "to",
     [TokenType.keywordAlter]: "alter",
@@ -204,43 +189,24 @@ export var TokenTypeReadable: {[tt: number]: string} = {
     [TokenType.keywordValues]: "values",
     [TokenType.keywordUpdate]: "update",
     [TokenType.keywordSet]: "set",
-    [TokenType.keywordNo]: "no",
-    [TokenType.keywordUse]: "use",
     [TokenType.keywordCreate]: "create",
     [TokenType.keywordReferences]: "references",
     [TokenType.keywordPrimary]: "primary",
     [TokenType.keywordForeign]: "foreign",
     [TokenType.keywordTable]: "table",
-    [TokenType.keywordSchema]: "schema",
-    [TokenType.keywordTables]: "tables",
-    [TokenType.keywordColumn]: "column",
     [TokenType.keywordDrop]: "drop",
     [TokenType.keywordUnique]: "unique",
-    [TokenType.keywordKey]: "key",
     [TokenType.keywordIndex]: "index",
     [TokenType.keywordConstraint]: "constraint",
-    [TokenType.keywordModify]: "modify",
-    [TokenType.keywordCascade]: "cascade",
-    [TokenType.keywordRestrict]: "restrict",
-    [TokenType.keywordAction]: "action",
-    [TokenType.keywordAutoincrement]: "autoincrement",
     [TokenType.keywordFrom]: "from",
     [TokenType.keywordWhere]: "where",
     [TokenType.keywordGroup]: "group",
     [TokenType.keywordBy]: "by",
     [TokenType.keywordHaving]: "having",
     [TokenType.keywordOrder]: "order",
-    [TokenType.keywordAscending]: "ascending",
-    [TokenType.keywordDescending]: "descending",
-    [TokenType.keywordNulls]: "nulls",
-    [TokenType.keywordFirst]: "first",
-    [TokenType.keywordLast]: "last",
     [TokenType.keywordIs]: "is",
     [TokenType.keywordNull]: "null",
-    [TokenType.keywordDatabase]: "database",
     [TokenType.keywordUnion]: "union",
-    [TokenType.keywordView]: "view",
-    [TokenType.keywordEnum]: "enum",
     [TokenType.keywordBetween]: "between",
     [TokenType.keywordNotBetween]: "not between", 
     [TokenType.keywordNotLike]: "not like", 
@@ -265,18 +231,16 @@ export var TokenTypeReadable: {[tt: number]: string} = {
     [TokenType.keywordLike]: "like",
     [TokenType.keywordCollate]: "collate",
     [TokenType.keywordDefault]: "default",
-    [TokenType.keywordComment]: "comment",
-    [TokenType.keywordEngine]: "engine",
-    [TokenType.keywordCharset]: "charset",
-    [TokenType.keywordCharacter]: "character",
-    [TokenType.keywordStart]: "start",
-    [TokenType.keywordTransaction]: "transaction",
-    [TokenType.keywordIf]: "if",
     [TokenType.keywordExists]: "exists",
-    [TokenType.keywordLock]: "lock",
-    [TokenType.keywordUnlock]: "unlock",
-    [TokenType.keywordWrite]: "write",
-    [TokenType.keywordRead]: "read",
+    [TokenType.keywordAll]: "all",
+    [TokenType.keywordExcept]: "except",
+    [TokenType.keywordIntersect]: "intersect",
+    [TokenType.keywordUsing]: "using",
+    [TokenType.keywordCase]: "case",
+    [TokenType.keywordWhen]: "when",
+    [TokenType.keywordThen]: "then",
+    [TokenType.keywordElse]: "else",
+    [TokenType.keywordEscape]: "escape",
 
     // brackets
     [TokenType.leftBracket]: "(", // ()
@@ -302,7 +266,12 @@ export var TokenTypeReadable: {[tt: number]: string} = {
     [TokenType.equal]: "=", 
     [TokenType.lowerOrEqual]: "<=", 
     [TokenType.greaterOrEqual]: ">=", 
+    [TokenType.notEqual]: "<>",
     [TokenType.concatenation]: "||", 
+    [TokenType.isNull]: "is null",
+    [TokenType.isNot]: "is not",
+    [TokenType.isNotNull]: "is not null",
+    [TokenType.exclamationMark]: "!",
     
     // semicolon
     [TokenType.semicolon]: ";", // ;
@@ -322,6 +291,10 @@ export var TokenTypeReadable: {[tt: number]: string} = {
     
     // pipe
     [TokenType.pipe]: "|",
+
+    [TokenType.ampersand]: "&",
+    [TokenType.tilde]: "~",
+    [TokenType.caret]: "^",
 
     // whitespace
     get [TokenType.space]() { return LexerMessages.Space() },
@@ -362,6 +335,9 @@ export var specialCharList: {[keyword: string]:TokenType} = {
     '@': TokenType.at,
     '#': TokenType.hash,
     '|': TokenType.pipe,
+    '&': TokenType.ampersand,
+    '~': TokenType.tilde,
+    '^': TokenType.caret,
     '\'': TokenType.singleQuote, 
     '"': TokenType.doubleQuote, // ', "
     '`': TokenType.identifierQuote, // ', "
@@ -376,14 +352,24 @@ export var specialCharList: {[keyword: string]:TokenType} = {
     // whitespace
     ' ': TokenType.space,
     '\t': TokenType.tab,
+    // Text which has been copied from web pages may contain special spaces. SQLite doesn't know them (see Lexer.lexSpace).
+    '\u00a0': TokenType.space,
+    '\u2009': TokenType.space,
+    '\u202f': TokenType.space,
+    '\u200b': TokenType.space,
+    '\ufeff': TokenType.space,
 
     // newline
     '\n': TokenType.newline,
     '\r': TokenType.linefeed
 }
 
+/**
+ * Only words which are reserved in standard SQL or which would make the grammar ambiguous are keywords. All others (e.g. start,
+ * comment, first, key, view, end) are often used as identifiers, so the parser recognizes them by their position (see
+ * Parser.comesWord).
+ */
 export var keywordList: {[keyword: string]:TokenType} = {
-    "rename": TokenType.keywordRename,
     "distinct": TokenType.keywordDistinct,
     "to": TokenType.keywordTo,
     "alter": TokenType.keywordAlter,
@@ -396,26 +382,15 @@ export var keywordList: {[keyword: string]:TokenType} = {
     "values": TokenType.keywordValues,
     "update": TokenType.keywordUpdate,
     "set": TokenType.keywordSet,
-    "no": TokenType.keywordNo,
-    "use": TokenType.keywordUse,
     "create": TokenType.keywordCreate,
     "references": TokenType.keywordReferences,
     "primary": TokenType.keywordPrimary,
     "foreign": TokenType.keywordForeign,
     "table": TokenType.keywordTable,
-    "tables": TokenType.keywordTables,
-    "column": TokenType.keywordColumn,
     "drop": TokenType.keywordDrop,
     "unique": TokenType.keywordUnique,
-    "key": TokenType.keywordKey,
     "index": TokenType.keywordIndex,
     "constraint": TokenType.keywordConstraint,
-    "modify": TokenType.keywordModify,
-    "cascade": TokenType.keywordCascade,
-    "restrict": TokenType.keywordRestrict,
-    "action": TokenType.keywordAction,
-    "autoincrement": TokenType.keywordAutoincrement,
-    "auto_increment": TokenType.keywordAutoincrement,
     "from": TokenType.keywordFrom,
     "where": TokenType.keywordWhere,
     "true": TokenType.true,
@@ -424,17 +399,9 @@ export var keywordList: {[keyword: string]:TokenType} = {
     "by": TokenType.keywordBy,
     "having": TokenType.keywordHaving,
     "order": TokenType.keywordOrder,
-    "asc": TokenType.keywordAscending,
-    "desc": TokenType.keywordDescending,
-    "nulls": TokenType.keywordNulls,
-    "first": TokenType.keywordFirst,
-    "last": TokenType.keywordLast,
     "is": TokenType.keywordIs,
     "null": TokenType.keywordNull,
-    "database": TokenType.keywordDatabase,
     "union": TokenType.keywordUnion,
-    "view": TokenType.keywordView,
-    "enum": TokenType.keywordEnum,
     "between": TokenType.keywordBetween,
 
     "or": TokenType.keywordOr,
@@ -457,23 +424,23 @@ export var keywordList: {[keyword: string]:TokenType} = {
     "like": TokenType.keywordLike,
     "collate": TokenType.keywordCollate,
     "default": TokenType.keywordDefault,
-    "comment": TokenType.keywordComment,
-    "engine": TokenType.keywordEngine,
-    "charset": TokenType.keywordCharset,
-    "character": TokenType.keywordCharacter,
-    "start": TokenType.keywordStart,
-    "transaction": TokenType.keywordTransaction,
-    "if": TokenType.keywordIf,
     "exists": TokenType.keywordExists,
-    "lock": TokenType.keywordLock,
-    "unlock": TokenType.keywordUnlock,
-    "write": TokenType.keywordWrite,
-    "read": TokenType.keywordRead
-
-
+    "all": TokenType.keywordAll,
+    "except": TokenType.keywordExcept,
+    "intersect": TokenType.keywordIntersect,
+    "using": TokenType.keywordUsing,
+    "case": TokenType.keywordCase,
+    "when": TokenType.keywordWhen,
+    "then": TokenType.keywordThen,
+    "else": TokenType.keywordElse,
+    "escape": TokenType.keywordEscape
 };
 
+/** Escape sequences of MySQL. In front of all other characters MySQL ignores the backslash, except for \% and \_ (see Lexer). */
 export var EscapeSequenceList: {[keyword: string]:string} = {
+    "0": "\0",
+    "b": "\b",
+    "Z": "\x1a",
     "n": "\n",
     "r": "\r",
     "t": "\t",
@@ -485,7 +452,15 @@ export var EscapeSequenceList: {[keyword: string]:string} = {
 export type TextPosition = {
     line: number,
     column: number, 
-    length: number
+    length: number,
+
+    // only if a token consists of several lines (string constant with line breaks, "is not" with a line break in between, ...):
+    endLine?: number,
+    endColumn?: number,
+
+    // indices in the source text, only for positions of tokens (see StatementTranslator)
+    offset?: number,
+    endOffset?: number
 }
 
 export type TextPositionWithoutLength = {
@@ -497,6 +472,8 @@ export type Token = {
     tt: TokenType,
     value: string|number|boolean,
     position: TextPosition,
+    raw: string,            // source text
+    sqliteText?: string,    // if SQLite doesn't understand the source text, e.g. 'O\'Hara'
     commentBefore?: Token,
     isDoubleQuotedIdentifier?: boolean,
     isQuotedIdentifier?: boolean    // enclosed in ` or "

@@ -54,6 +54,8 @@ export class GuiMessages {
     static LineShort = () => lm({ "de": "Z", "en": "L", "fr": "L" })
     static ColumnShort = () => lm({ "de": "Sp", "en": "Col", "fr": "Col" })
 
+    static StatementNotExecuted = () => lm({ "de": "Diese Anweisung wurde nicht ausgeführt, weil sie einen Fehler enthält:", "en": "This statement wasn't executed because it contains an error:", "fr": "Cette instruction n'a pas été exécutée, car elle contient une erreur :" })
+
     static WriteHistory = () => lm({ "de": "Write History", "en": "Write History", "fr": "Historique d'écriture" })
     static Rollback = () => lm({ "de": "Rollback", "en": "Rollback", "fr": "Rollback" })
     static CopyToClipboard = () => lm({ "de": "In die Zwischenablage kopieren", "en": "Copy to clipboard", "fr": "Copier dans le presse-papiers" })

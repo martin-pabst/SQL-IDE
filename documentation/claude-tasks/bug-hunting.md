@@ -1,8 +1,52 @@
 # SQL-Compiler: Fehler und mögliche Erweiterungen
 
-Untersucht wurden Lexer, Parser, Typprüfung (`SymbolResolver`), die Umformung vor der Ausführung (`StatementCleaner` u.a.) und der MySQL-Import. Am Quelltext wurde nichts geändert.
+Untersucht wurden Lexer, Parser, Typprüfung (`SymbolResolver`), die Umformung vor der Ausführung (`StatementCleaner` u.a.) und der MySQL-Import.
 
 **Stand: 29.12.2026**, sql.js 1.17.0 (SQLite 3.54.1).
+
+## 0. Umsetzung
+
+Die Schritte 1 bis 7 aus Kapitel 10 sind umgesetzt. **Die Kapitel 1 bis 10 beschreiben den Zustand davor**, die Zeilennummern darin gelten nicht mehr. Die Beispiele prüft `node src/development/CompilerTest.js`.
+
+### Entscheidungen
+
+1. **Typfehler:** Gültiges Standard-SQL wird nicht beanstandet. Was SQLite ausführt, der Standard aber nicht kennt, wird gelb markiert und lässt sich starten, z.B. `aktiv = 1`, `sum(aktiv)`, `geburt like '2012-%'`. Falsche Werte in `insert` und `update` bleiben rot.
+2. **Vergleiche zwischen Text und Zahl** (`jahre = '11'`, `plz = 80331`) bleiben rot und gesperrt.
+3. **`update` und `delete` ohne `where`** werden beide gelb markiert und lassen sich starten.
+4. **`group by` mit Primärschlüssel** (T15) ist erlaubt. Das gilt auch für Spalten, die über `on a.id = b.a_id` davon abhängen.
+5. **Backslash** (F10): überall wie in MySQL.
+
+Weitere Festlegungen:
+- Anweisungen mit Fehlern werden nie ausgeführt, die fehlerfreien der Auswahl schon. Der Fehler-Tab nennt die übersprungenen.
+- Enthält die Auswahl `rollback`, wird nichts davon ausgeführt, denn jede Anweisung wird sofort dauerhaft gespeichert. `begin` und `commit` haben keine Wirkung.
+- Statt der vorgeschlagenen Prüfung mit `explain` gibt es die Stufen Fehler (rot) und Warnung (gelb). `acceptedBySQLite` ist entfallen.
+
+### Erledigt
+
+| Bereich | Umfang |
+|---|---|
+| Fehler | F1 bis F14 |
+| Zu strenge Prüfung | T1 bis T15 |
+| Fehlende Meldungen | M1 bis M16, „Operator undefined“, Hinweis bei `name = "Anna"` |
+| Erweiterungen | E1 bis E29 und E32 mit den Ausnahmen unten; bei E30 und E31 klare Meldungen statt falscher Wirkung |
+| Priorität 3 | `collate`, `x'41'`, `.5`, `limit 1, 2`, `select all`, `insert or ignore/replace`, `replace into`, `truncate`, alle genannten Datentypen |
+| Schlüsselwörter als Spaltennamen | die störenden aus Kapitel 7, z.B. `start`, `comment`, `key`, `first`, `view` |
+| Import | Fehler werden angezeigt, eine fehlerhafte Anweisung bricht den Import nicht mehr ab, fehlende Typen ergänzt |
+| Kapitel 9 | alles außer der Anzeige `enum ()` bei Views |
+
+Zusätzlich behoben: Meldungen des Compilers wurden ungefiltert als HTML angezeigt. Text aus dem Programm des Benutzers konnte so als HTML bzw. Skript wirken.
+
+### Bewusst nicht unterstützt
+
+Diese Eingaben sind gesperrt und ergeben eine Fehlermeldung:
+
+- **Standard-SQL:** `returning`, berechnete Spalten, Trigger, echte Transaktionen, `> all (…)` und `> any (…)` (nur `= any` und `<> all` gehen), `alter table … add check` auf Tabellenebene (`check` an einer neuen Spalte geht)
+- **SQLite:** `isnull`, `notnull` und `==` (die Meldung nennt die Standardform), `x is 11`, `&`, `|`, `~`, `<<`, `>>`, `glob` als Operator, `in ()`, `[Name]`, `main.tabelle`, `rowid`, `sqlite_master`, `on conflict`, `update or ignore`, `update … from`, `set (a, b) = …`, temporäre Tabellen, `without rowid`, `strict`, Spalten ohne Typ, `pragma`, `explain`, `vacuum`
+- **MySQL:** `on duplicate key update`, `show tables`, `describe`, `drop table a, b`, `create or replace view`
+
+### Nicht geprüft
+
+Die Vollversion mit Backend. Geprüft sind die Tests in Node.js und die Embedded-Version im Browser.
 
 ## 1. Das Wichtigste
 
@@ -376,6 +420,8 @@ Vor Schritt 1 lohnt sich ein Regressionstest nach dem Muster von `src/developmen
 Gespeicherte Anweisungen werden bei jedem Laden erneut ausgeführt. Sie gehen dabei nicht noch einmal durch den Compiler, daher ändern Korrekturen an Lexer und Parser vorhandene Datenbanken nicht. Änderungen an den selbst definierten SQLite-Funktionen (F8, F12) wirken dagegen auch dort: Wird `isDate` strenger, scheitern alte `insert` mit `'2020-1-5'` beim Laden. F12 gehört deshalb in den Compiler.
 
 ## 11. Zu entscheiden
+
+Entschieden, siehe Kapitel 0.
 
 1. **Typfehler:** Soll gültiges SQL mit Typfehler startbar sein (gelb), oder bleibt es bewusst gesperrt?
 2. **Vergleiche zwischen Text und Zahl** (`jahre = '11'`): weiterhin ablehnen?

@@ -1,395 +1,126 @@
-import { DatabaseTool } from "../../sqljs-worker/DatabaseTools.js";
-import { isDate, isDateTime, isTime } from "../../../tools/StringTools.js";
-import { Error, ErrorLevel } from "../lexer/Lexer.js";
-import { TextPosition, TokenType, TokenTypeReadable } from "../lexer/Token.js";
-import { checkAlterTable, findTable } from "./AlterTableChecker.js";
-import { AlterTableNode, BinaryOpNode, ColumnNode, CreateTableNode, CreateViewNode, DeleteNode, DotNode, DropTableNode, ForeignKeyInfo, GroupByNode, IdentifierNode, InsertNode, MethodcallNode, SelectNode, TableOrSubqueryNode, TermNode, UpdateNode } from "./AST.js";
+import type { ErrorLevel } from "../lexer/Lexer.js";
+import { TextPosition, TokenType } from "../lexer/Token.js";
+import { checkAlterTable, findTable, isIntegerType, isUnique } from "./AlterTableChecker.js";
+import { AlterTableNode, CreateIndexNode, CreateTableNode, CreateViewNode, DeleteNode, DropIndexNode, DropTableNode, ForeignKeyInfo, InsertNode, NameWithPosition, TermNode, UpdateNode } from "./AST.js";
 import { CreateTableMessages } from "./CreateTableMessages.js";
 import { Module } from "./Module.js";
-import { isAggregateFunction, SQLMethodStore } from "./SQLMethods.js";
-import { Column, Table } from "./SQLTable.js";
+import { SQLStatement } from "./Parser.js";
+import { getDateOrTimeHint, isDateOrTime, QueryResolver } from "./QueryResolver.js";
 import { containsName, sameName } from "./SQLiteTableDefinition.js";
-import { SQLBaseType, SQLType } from "./SQLTypes.js";
+import { Column, Table } from "./SQLTable.js";
+import { getAssignmentProblem, SQLDerivedType, SQLNumberEnumType, SQLTextEnumType, SQLType } from "./SQLTypes.js";
 import { SymbolResolverMessages } from "./SymbolResolverMessages.js";
 import { SymbolTable } from "./SymbolTable.js";
-import type { TimeSums } from "./TimeSumTranslator.js";
-import type { SettingsStore } from "../../settings/SettingsStore.js";
+import { findTerm, removeBrackets } from "./TermTools.js";
 
+/** Resolves all statements and checks everything that depends on the structure of the database. */
+export class SymbolResolver extends QueryResolver {
 
-export class SymbolResolver {
-
-    symbolTableStack: SymbolTable[] = [];
-    errorList: Error[];
-    module: Module;
-    databaseTool: DatabaseTool;
-    tables: Table[];
-    settings: SettingsStore;
-    timeSums: TimeSums;     // of the current statement
-
-    constructor(databaseTool: DatabaseTool, settings: SettingsStore) {
-        this.databaseTool = databaseTool;
-        this.settings = settings;
-        this.tables = Table.fromTableStructureList(databaseTool.databaseStructure?.tables);
-    }
+    /** Names of indexes which are created by preceding statements */
+    private pendingIndexes: string[] = [];
 
     start(module: Module) {
         this.module = module;
         this.symbolTableStack = [];
         this.errorList = [];
+        this.pendingTables = [];
+        this.pendingIndexes = [];
 
         module.mainSymbolTable = new SymbolTable(null, { column: 0, line: 0, length: 0 }, { column: 0, line: 100000, length: 0 })
-
         this.symbolTableStack.push(module.mainSymbolTable);
 
         for (let statement of this.module.sqlStatements) {
+            let errorCount = this.errorList.length;
+            this.edits = statement.edits;
 
-            let errorsBeforeStatement = this.errorList.length;
+            this.resolveStatement(statement);
+            this.symbolTableStack.length = 1;
 
-            let astNode = statement.ast;
-            if (astNode == null) continue;
-
-            this.timeSums = { calls: [], unnamedColumns: [] };
-            statement.timeSums = this.timeSums;
-
-            switch (astNode.type) {
-                case TokenType.keywordSelect:
-                    this.resolveSelect(astNode, statement.resultTypes);
-                    this.symbolTableStack.pop();
-                    break;
-                case TokenType.keywordInsert:
-                    this.resolveInsert(astNode);
-                    this.symbolTableStack.pop();
-                    break;
-                case TokenType.keywordCreate:
-                    this.resolveCreateTable(astNode);
-                    this.symbolTableStack.pop();
-                    break;
-                case TokenType.keywordUpdate:
-                    this.resolveUpdate(astNode);
-                    this.symbolTableStack.pop();
-                    break;
-                case TokenType.keywordDelete:
-                    this.resolveDelete(astNode);
-                    this.symbolTableStack.pop();
-                    break;
-                case TokenType.keywordDrop:
-                    this.resolveDropTable(astNode);
-                    this.symbolTableStack.pop();
-                    break;
-                case TokenType.keywordAlter:
-                    this.resolveAlterTable(astNode)
-                    this.symbolTableStack.pop();
-                    break;
-                case TokenType.keywordView:
-                    this.resolveCreateView(astNode);
-                    this.symbolTableStack.pop();
-
-                default:
-                    break;
+            // An incomplete statement leads to warnings which don't help.
+            if (statement.hasSyntaxErrors) {
+                this.errorList = this.errorList.filter((error, i) => i < errorCount || error.level == "error");
             }
 
-            statement.hasErrors = statement.hasErrors
-                || this.errorList.slice(errorsBeforeStatement).some(error => error.level == "error");
-
+            let errors = this.errorList.slice(errorCount);
+            statement.firstError ??= errors.find(error => error.level == "error")?.text;
+            statement.hasErrors ||= errors.some(error => error.level == "error");
+            statement.hasWarnings ||= errors.some(error => error.level == "warning");
         }
 
         module.errors[2] = this.errorList;
-
     }
 
-    pushError(text: string, errorLevel: ErrorLevel = "error", position: TextPosition) {
-        // if (position == null) position = Object.assign({}, this.position);
-        this.errorList.push({
-            text: text,
-            position: position,
-            level: errorLevel
-        });
-    }
-
-
-    getCurrentSymbolTable(): SymbolTable {
-        return this.symbolTableStack[this.symbolTableStack.length - 1];
-    }
-
-    pushNewSymbolTable(positionFrom: TextPosition, positionTo: TextPosition): SymbolTable {
-        if (positionTo == null) {
-            positionTo = {
-                line: 100000,
-                column: 1,
-                length: 1
-            }
-        };
-        let st: SymbolTable = new SymbolTable(this.getCurrentSymbolTable(), positionFrom, positionTo);
-        this.symbolTableStack.push(st);
-        return st;
-    }
-
-    /** Resolves a select statement inside of another statement. Its tables aren't visible outside of it. */
-    resolveSubquery(selectNode: SelectNode): Table {
-        let stackSize = this.symbolTableStack.length;
-        let table = this.resolveSelect(selectNode, []);
-        this.symbolTableStack.length = stackSize;
-        return table;
-    }
-
-    resolveSelect(selectNode: SelectNode, resultTypes: SQLType[]): Table {
-        let resultTable: Table = new Table(null);
-
-        selectNode.symbolTable = this.pushNewSymbolTable(selectNode.position, selectNode.symbolTableEndPosition);
-
-        // From
-        let joinedTables: Table[] = [];
-        this.resolveTableOrSubQuery(selectNode.fromNode, joinedTables);
-        if (selectNode.fromStartPosition != null) {
-            let fromSymbolTable = new SymbolTable(this.getCurrentSymbolTable(), selectNode.fromStartPosition, selectNode.fromEndPosition);
-            fromSymbolTable.extractDatabaseStructure(this.databaseTool.databaseStructure);
-        }
-        if (selectNode.fromNode == null) {
-            selectNode.symbolTable.fromIsMissing = true;
-            // Code completion offers the columns of all tables. (They aren't stored in selectNode.symbolTable because
-            // identifiers which occur in several tables would be ambiguous.)
-            new SymbolTable(selectNode.symbolTable, selectNode.position, selectNode.fromStartPosition ?? selectNode.symbolTableEndPosition)
-                .extractDatabaseStructure(this.databaseTool.databaseStructure);
-        }
-
-        // The types of the terms in having and order by are needed to translate sums of time values. This has to be done
-        // before aliases are stored: aggregate functions refer to columns of the tables.
-        this.resolveTermWithoutErrors(selectNode.groupByNode?.having);
-        for (let orderByNode of selectNode.orderByNode ?? []) this.resolveTermWithoutErrors(orderByNode.column);
-
-        // Column list
-        for (let columnNode of selectNode.columnList) {
-            if (columnNode.type == TokenType.allColumns) {
-                for (let table of joinedTables) {
-                    for (let column of table.columns) {
-                        let c: Column = new Column(column.identifier, column.type, resultTable, false, true, column.defaultValue, column.isAutoIncrement);
-                        resultTable.columns.push(c);
-                        resultTypes.push(column.type)
-                    }
-                }
-            } else {
-                let timeSumsBefore = this.timeSums.calls.length;
-                this.resolveTerm(columnNode.term);
-                if (columnNode.alias == null && this.timeSums.calls.length > timeSumsBefore) this.timeSums.unnamedColumns.push(columnNode);
-
-                let c1: Column = new Column(columnNode.alias ?? this.getImplicitColumnName(columnNode.term), columnNode.term.sqlType, resultTable, false, true, null, false);
-                resultTable.columns.push(c1);
-                resultTypes.push(columnNode.term.sqlType);
-                
-                if (columnNode.alias != null) {
-                    selectNode.symbolTable.storeSymbol({
-                        identifier: c1.identifier,
-                        posOfDefinition: columnNode.term.position,
-                        referencedOnPositions: [],
-                        column: c1,
-                        isColumnAlias: true
-                    })
-                }
-            }
-        }
-
-        // where...
-        if (selectNode.whereNode != null) {
-            let whereType = this.resolveTerm(selectNode.whereNode);
-            if (whereType != null && whereType.getBaseTypeName() != "boolean") {
-                this.pushError(SymbolResolverMessages.WhereNotBoolean(), "error", selectNode.whereNode.position);
-            }
-        }
-
-        // Check this before union, because the symbol table is popped there.
-        this.checkColumnsAgainstGroupBy(selectNode);
-
-        // TODO: order by
-
-        if(selectNode.union != null){
-            this.symbolTableStack.pop();
-            let secondTable = this.resolveSelect(selectNode.union, []);
-            if(secondTable.columns.length != resultTable.columns.length){
-                this.pushError(SymbolResolverMessages.UnionColumnCount(), "error", selectNode.symbolTableEndPosition);
-            }
-        }
-
-        return resultTable;
-    }
-
-    /**
-     * If a select statement has a group by clause or aggregate functions, then outside of aggregate functions its
-     * columns may only refer to columns (or terms) which are part of the group by clause.
-     */
-    checkColumnsAgainstGroupBy(selectNode: SelectNode) {
-        if (selectNode.groupByNode == null && !selectNode.hasAggregateFunctions) return;
-
-        let groupBySetting = this.settings.getValue("compiler.errors.correctGroupByAttributes");
-        let groupByErrorLevel: ErrorLevel | null = groupBySetting == "warning"
-            ? "warning"
-            : groupBySetting == "none" ? null : "error";
-        if (groupByErrorLevel == null) return;
-
-        let fromTables = this.getFromTables(selectNode.fromNode);
-
-        // Columns of the result table, * is replaced by the columns of the tables
-        let resultColumns: { node: ColumnNode, term: TermNode }[] = [];
-        for (let columnNode of selectNode.columnList) {
-            if (columnNode.type == TokenType.allColumns) {
-                for (let column of fromTables.flatMap(ft => ft.table.columns)) {
-                    resultColumns.push({
-                        node: columnNode,
-                        term: { type: TokenType.identifier, identifier: column.identifier, position: columnNode.position }
-                    });
-                }
-            } else {
-                resultColumns.push({ node: columnNode, term: columnNode.term });
-            }
-        }
-
-        let groupByTerms: TermNode[] = [];
-        for (let term of selectNode.groupByNode?.columnList ?? []) {
-            if (term == null) continue;     // group by *
-            groupByTerms.push(term);
-
-            if (term.type == TokenType.dot) {
-                this.resolveDot(term);
-            } else if (term.type == TokenType.identifier) {
-                // group by <alias>; columns of the tables take precedence over aliases
-                let identifier = term.identifier.toLowerCase();
-                if (!fromTables.some(ft => this.hasColumn(ft.table, identifier))) {
-                    let aliasColumn = selectNode.columnList.find(c => c.alias?.toLowerCase() == identifier);
-                    if (aliasColumn != null) groupByTerms.push(aliasColumn.term);
-                }
-            } else if (term.type == TokenType.constantNode && term.constantType == TokenType.integerConstant) {
-                // group by <number of column>
-                let resultColumn = resultColumns[Number(term.constant) - 1];
-                if (resultColumn != null) groupByTerms.push(resultColumn.term);
-            }
-        }
-
-        let columnsWithError: Set<ColumnNode> = new Set();
-        for (let { node, term } of resultColumns) {
-            if (columnsWithError.has(node)) continue;   // at most one error for *
-
-            let ungroupedColumn = this.findUngroupedColumn(term, groupByTerms, fromTables);
-            if (ungroupedColumn == null) continue;
-
-            columnsWithError.add(node);
-            if (selectNode.groupByNode != null) {
-                this.pushError(SymbolResolverMessages.ColumnNotInGroupBy(this.getColumnIdentifier(ungroupedColumn)), groupByErrorLevel, ungroupedColumn.position);
-            } else {
-                this.pushError(SymbolResolverMessages.ColumnsMustBeInGroupBy(), groupByErrorLevel, ungroupedColumn.position);
-            }
-        }
-    }
-
-    /** Tables of the from clause with the name (alias) by which they are accessible */
-    private getFromTables(node: TableOrSubqueryNode): { name: string, table: Table }[] {
+    private resolveStatement(statement: SQLStatement) {
+        let node = statement.ast;
         switch (node?.type) {
-            case TokenType.table:
-                let table = this.tables.find(t => t.identifier.toLowerCase() == node.identifier.toLowerCase());
-                return table == null ? [] : [{ name: (node.alias ?? node.identifier).toLowerCase(), table: table }];
-            case TokenType.keywordJoin:
-                return this.getFromTables(node.firstOperand).concat(this.getFromTables(node.secondOperand));
-            case TokenType.subquery:
-                return node.table == null ? [] : [{ name: node.alias?.toLowerCase(), table: node.table }];
-            default:
-                return [];
-        }
-    }
-
-    private hasColumn(table: Table, identifier: string): boolean {
-        return table.columns.some(c => c.identifier?.toLowerCase() == identifier?.toLowerCase());
-    }
-
-    /** Name of a result column without alias: name of the selected column or undefined if the term is more complex */
-    private getImplicitColumnName(term: TermNode): string | undefined {
-        while (term?.type == TokenType.rightBracket) term = term.termInsideBrackets;
-        return term?.type == TokenType.identifier || term?.type == TokenType.dot ? this.getColumnIdentifier(term) : undefined;
-    }
-
-    private getColumnIdentifier(node: IdentifierNode | DotNode): string {
-        return node.type == TokenType.dot ? node.identifierRight.identifier : node.identifier;
-    }
-
-    /** Returns the first column inside of term which is neither grouped nor parameter of an aggregate function. */
-    private findUngroupedColumn(term: TermNode, groupByTerms: TermNode[], fromTables: { name: string, table: Table }[]): IdentifierNode | DotNode | null {
-        if (term == null || groupByTerms.some(groupByTerm => this.isSameTerm(term, groupByTerm))) return null;
-
-        let operands: TermNode[] = [];
-
-        switch (term.type) {
-            // Unknown columns are reported elsewhere, columns of an outer select statement are constant here.
-            case TokenType.identifier:
-                return fromTables.some(ft => this.hasColumn(ft.table, term.identifier)) ? term : null;
-            case TokenType.dot:
-                let tableName = term.identifierLeft.identifier.toLowerCase();
-                return fromTables.some(ft => ft.name == tableName && this.hasColumn(ft.table, term.identifierRight.identifier)) ? term : null;
-            case TokenType.callMethod:
-                if (!isAggregateFunction(term.identifier)) operands = term.operands;
+            case TokenType.keywordSelect:
+                this.resolveSelect(node, statement.resultTypes);
                 break;
-            case TokenType.binaryOp:
-                operands = [term.firstOperand, term.secondOperand];
+            case TokenType.keywordInsert:
+                this.resolveInsert(node);
                 break;
-            case TokenType.keywordBetween:
-                operands = [term.firstOperand, term.secondOperand, term.thirdOperand];
+            case TokenType.keywordCreate:
+                this.resolveCreateTable(node);
                 break;
-            case TokenType.unaryOp:
-                operands = [term.operand];
+            case TokenType.keywordView:
+                this.resolveCreateView(node);
                 break;
-            case TokenType.rightBracket:
-                operands = [term.termInsideBrackets];
+            case TokenType.keywordIndex:
+                this.resolveCreateIndex(node);
+                break;
+            case TokenType.keywordUpdate:
+                this.resolveUpdate(node);
+                break;
+            case TokenType.keywordDelete:
+                this.resolveDelete(node);
+                break;
+            case TokenType.keywordDrop:
+                this.resolveDropTable(node);
+                break;
+            case TokenType.dropIndex:
+                this.resolveDropIndex(node);
+                break;
+            case TokenType.keywordAlter:
+                this.resolveAlterTable(node);
                 break;
         }
-
-        for (let operand of operands) {
-            let column = this.findUngroupedColumn(operand, groupByTerms, fromTables);
-            if (column != null) return column;
-        }
-        return null;
     }
 
-    /** Compares terms regardless of case, brackets and table names (t.a is considered to be the same as a). */
-    private isSameTerm(term1: TermNode, term2: TermNode): boolean {
-        while (term1?.type == TokenType.rightBracket) term1 = term1.termInsideBrackets;
-        while (term2?.type == TokenType.rightBracket) term2 = term2.termInsideBrackets;
-        if (term1 == null || term2 == null) return false;
-
-        if (term1.type == TokenType.identifier || term1.type == TokenType.dot) {
-            return (term2.type == TokenType.identifier || term2.type == TokenType.dot)
-                && this.getColumnIdentifier(term1)?.toLowerCase() == this.getColumnIdentifier(term2)?.toLowerCase();
-        }
-        if (term1.type == TokenType.constantNode && term2.type == TokenType.constantNode) {
-            return term1.constantType == term2.constantType && term1.constant == term2.constant;
-        }
-        if (term1.type == TokenType.callMethod && term2.type == TokenType.callMethod) {
-            let operands2 = term2.operands;
-            return term1.identifier.toLowerCase() == term2.identifier.toLowerCase()
-                && term1.operands.length == operands2.length
-                && term1.operands.every((operand, i) => this.isSameTerm(operand, operands2[i]));
-        }
-        if (term1.type == TokenType.binaryOp && term2.type == TokenType.binaryOp) {
-            return term1.operator == term2.operator && this.isSameTerm(term1.firstOperand, term2.firstOperand)
-                && this.isSameTerm(term1.secondOperand, term2.secondOperand);
-        }
-        if (term1.type == TokenType.unaryOp && term2.type == TokenType.unaryOp) {
-            return term1.operator == term2.operator && this.isSameTerm(term1.operand, term2.operand);
-        }
-        return false;
+    private isPending(table: Table): boolean {
+        return this.pendingTables.includes(table);
     }
 
-    resolveDropTable(node: DropTableNode) {
+    // drop
+
+    private resolveDropTable(node: DropTableNode) {
         node.symbolTable = this.pushNewSymbolTable(node.position, node.endPosition);
-        node.symbolTable.extractDatabaseStructure(this.databaseTool.databaseStructure);
-
+        this.offerAllTables(node.symbolTable, node.position, node.endPosition);
         if (node.tableIdentifier == null) return;
 
-        if (!node.ifExists) {
-            let table = node.symbolTable.findTable(node.tableIdentifier);
-            if (table == null) this.pushError(SymbolResolverMessages.TableUnknown(node.tableIdentifier), "error", node.tableIdentifierPosition);
+        let table = this.findTable(node.tableIdentifier);
+        if (table == null) {
+            if (!node.ifExists) this.pushError(SymbolResolverMessages.TableUnknown(node.tableIdentifier), "error", node.tableIdentifierPosition);
+            return;
         }
 
+        if ((table.type == "view") != node.isView) {
+            this.pushError(node.isView ? SymbolResolverMessages.UseDropTable(table.identifier) : SymbolResolverMessages.UseDropView(table.identifier),
+                "error", node.tableIdentifierPosition);
+        }
+        this.pendingTables = this.pendingTables.filter(t => !sameName(t.identifier, node.tableIdentifier));
     }
 
-    resolveDelete(node: DeleteNode) {
-        let table = this.resolveTableOfWriteStatement(node);
-        if (table != null) this.resolveTerm(node.whereNode);
+    private resolveDropIndex(node: DropIndexNode) {
+        let name = node.indexIdentifier.name;
+        let exists = containsName(this.pendingIndexes, name)
+            || this.databaseTool.databaseStructure?.tables.some(t => t.indexes?.some(i => sameName(i.name, name)));
+        if (!exists && !node.ifExists) this.pushError(SymbolResolverMessages.IndexUnknown(name), "error", node.indexIdentifier.position);
+    }
+
+    // delete and update
+
+    private resolveDelete(node: DeleteNode) {
+        if (this.resolveTableOfWriteStatement(node) != null) this.resolveCondition(node.whereNode, "where");
     }
 
     /**
@@ -402,26 +133,255 @@ export class SymbolResolver {
         let tablePosition = node.tableIdentifierPosition;
         let tablesEnd = tablePosition == null ? node.endPosition
             : { line: tablePosition.line, column: tablePosition.column + tablePosition.length, length: 0 };
-        new SymbolTable(node.symbolTable, node.position, tablesEnd).extractDatabaseStructure(this.databaseTool.databaseStructure);
+        this.offerAllTables(node.symbolTable, node.position, tablesEnd);
 
         if (node.tableIdentifier == null) return null;
 
-        let table = this.tables.find(t => t.identifier.toLowerCase() == node.tableIdentifier.toLowerCase());
+        let table = this.findTable(node.tableIdentifier);
         if (table == null) {
             this.pushError(SymbolResolverMessages.TableUnknown(node.tableIdentifier), "error", node.tableIdentifierPosition);
             return null;
         }
+        this.checkIsNoView(table, node.tableIdentifierPosition);
 
-        node.symbolTable.storeTableSymbols(table);
+        let source = { name: node.alias ?? table.identifier, table: table };
+        this.storeFromTable(source, tablePosition);
+        this.storeColumns(this.getColumns(source));
         return table;
     }
 
+    private checkIsNoView(table: Table, position: TextPosition) {
+        if (table.type == "view") this.pushError(SymbolResolverMessages.ViewIsReadOnly(table.identifier), "error", position);
+    }
 
-    resolveAlterTable(node: AlterTableNode) {
+    private resolveUpdate(node: UpdateNode) {
+        let table = this.resolveTableOfWriteStatement(node);
+        if (table == null) return;
+
+        node.columnIdentifiers.forEach((name, i) => {
+            let position = node.columnIdentifierPositions[i];
+            let column = this.findColumn(table, name);
+            if (column == null) {
+                if (!table.isIncomplete) this.pushError(SymbolResolverMessages.NotAColumnOfTable(name, node.tableIdentifier), "error", position);
+            } else if (containsName(node.columnIdentifiers.slice(0, i), name)) {
+                this.pushError(SymbolResolverMessages.ColumnTwice(name), "error", position);
+            }
+            this.resolveValue(node.values[i], column, false);
+        });
+
+        this.resolveCondition(node.whereNode, "where");
+    }
+
+    private findColumn(table: Table, name: string): Column | undefined {
+        return table.columns.find(c => c.identifier != null && sameName(c.identifier, name));
+    }
+
+    // Values of insert and update
+
+    /** @param column null if the column is unknown */
+    private resolveValue(value: TermNode, column: Column | null, canBeNull: boolean) {
+        if (value == null) return;
+
+        if (value.type == TokenType.keywordDefault) {
+            if (column == null) return;
+            // SQLite knows default only in "insert into ... default values"
+            this.edits?.replace(value.position, value.position, column.defaultValue == null ? "null" : `(${column.defaultValue})`);
+            if (column.defaultValue == null && column.notNull && !column.isAutoIncrement && !canBeNull) {
+                this.pushError(SymbolResolverMessages.ColumnNeedsValue(column.identifier), "error", value.position);
+            }
+            return;
+        }
+
+        let errorCount = this.errorList.length;
+        let type = this.resolveTerm(value);
+        if (type == null || column?.type == null) {
+            // insert into person(name) values (Anna)
+            if (value.type == TokenType.identifier && column?.type != null && this.errorList.length > errorCount
+                && ["text", "date", "time", "datetime"].includes(column.type.category) && !value.isDoubleQuoted) {
+                this.errorList[errorCount].text += SymbolResolverMessages.SingleQuotesHint(value.identifier);
+            }
+            return;
+        }
+
+        if (this.isNull(value)) {
+            let isNullable = column.isNullable && !column.notNull || column.isAutoIncrement || canBeNull;
+            if (!isNullable) this.pushError(SymbolResolverMessages.ColumnNotNullable(column.identifier), "error", value.position);
+            return;
+        }
+
+        let constant = removeBrackets(value);
+        if (constant.type == TokenType.constantNode && constant.datatype == null) {
+            this.checkConstant(constant.constant, this.getSourceText(constant.position) ?? "" + constant.constant, constant, type, column);
+            return;
+        }
+
+        let problem = getAssignmentProblem(type, column.type);
+        if (problem != null) {
+            this.pushError(SymbolResolverMessages.AssignmentTypeMismatch(type.toString(), column.type.toString(), column.identifier), problem, value.position);
+        }
+    }
+
+    /** 01234 for a constant with the value 1234 */
+    private getSourceText(position: TextPosition): string | undefined {
+        if (position.offset == null) return undefined;
+        let tokens = this.module.tokenList;
+        let min = 0;
+        let max = tokens.length;
+        while (min < max) {
+            let middle = (min + max) >> 1;
+            if (tokens[middle].position.offset < position.offset) min = middle + 1; else max = middle;
+        }
+        let text = "";
+        for (; min < tokens.length && tokens[min].position.offset < position.endOffset; min++) text += tokens[min].raw;
+        return text;
+    }
+
+    /** The value must also meet the check constraints which belong to the type of the column. */
+    private checkConstant(value: any, text: string, node: TermNode, type: SQLType, column: Column) {
+        let columnType = column.type;
+        let position = node.position;
+
+        let typeMismatch = () => SymbolResolverMessages.ValueTypeMismatch(text, type.toString(), columnType.toString(), column.identifier)
+            + (isDateOrTime(columnType) ? getDateOrTimeHint(columnType) : "")
+            + (columnType.category == "text" && type.isNumber() ? SymbolResolverMessages.SingleQuotesHint(text) : "");
+
+        if (type.category == "text") {
+            if (isDateOrTime(columnType)) {
+                this.normalizeConstant(node, columnType, "error");
+                return;
+            }
+            let baseType = columnType instanceof SQLDerivedType ? columnType.baseType : columnType;
+            if (baseType instanceof SQLTextEnumType && baseType.values.length > 0 && !baseType.values.includes(value)) {
+                this.pushError(SymbolResolverMessages.EnumValueUnknown(text, columnType.toString()), "error", position);
+                return;
+            }
+            let maxLength = columnType instanceof SQLDerivedType && ["varchar", "char"].includes(baseType.getBaseTypeName())
+                ? Math.max(columnType.parameterValues[0], 1) : Infinity;
+            let length = Array.from("" + value).length;
+            if (length > maxLength) {
+                this.pushError(SymbolResolverMessages.TextTooLong(column.identifier, maxLength, length), "error", position);
+                return;
+            }
+        }
+
+        if (type.isNumber()) {
+            if (columnType instanceof SQLNumberEnumType && columnType.values.length > 0 && !columnType.values.includes(Number(value))) {
+                this.pushError(SymbolResolverMessages.EnumValueUnknown(text, columnType.toString()), "error", position);
+                return;
+            }
+            if (columnType.category == "integer" && type.category == "float") {
+                if (!Number.isInteger(Number(value))) this.pushError(SymbolResolverMessages.IntegerExpected(text, column.identifier), "error", position);
+                return;
+            }
+            if (columnType.category == "boolean" && Number(value) != 0 && Number(value) != 1) {
+                this.pushError(typeMismatch(), "error", position);
+                return;
+            }
+        }
+
+        let problem = isDateOrTime(columnType) ? "error" : getAssignmentProblem(type, columnType);
+        if (problem != null) this.pushError(typeMismatch(), problem, position);
+    }
+
+    // insert
+
+    private resolveInsert(node: InsertNode) {
+        let symbolTable = this.pushNewSymbolTable(node.position, node.select?.position ?? node.endPosition);
+        node.symbolTable = symbolTable;
+
+        let tableCompletionTo = node.columnsPosition ?? node.valuesPosition ?? node.endPosition;
+        this.module.addCompletionHint(node.position, tableCompletionTo, false, true, ["into", "values"]);
+        this.offerAllTables(symbolTable, node.position, tableCompletionTo);
+
+        let table: Table = null;
+        if (node.table != null) {
+            table = this.findTable(node.table.identifier) ?? null;
+            node.table.table = table;
+            if (table == null) {
+                this.pushError(SymbolResolverMessages.TableDoesntExist(node.table.identifier), "error", node.table.position);
+            } else {
+                this.checkIsNoView(table, node.table.position);
+                symbolTable.storeTableSymbols(table);
+                this.module.addCompletionHint(tableCompletionTo, node.valuesPosition ?? node.endPosition, true, false, ["values"]);
+            }
+        }
+
+        // The columns into which values are inserted, null if a column is unknown
+        let columns: (Column | null)[] = [];
+        if (table != null) {
+            columns = node.columnList.length == 0 ? table.columns : node.columnList.map((columnNode, i) => {
+                let column = this.findColumn(table, columnNode.identifier) ?? null;
+                if (column == null && !table.isIncomplete) {
+                    this.pushError(SymbolResolverMessages.TableHasNoColumn(table.identifier, columnNode.identifier), "error", columnNode.position);
+                } else if (containsName(node.columnList.slice(0, i).map(c => c.identifier), columnNode.identifier)) {
+                    this.pushError(SymbolResolverMessages.ColumnTwice(columnNode.identifier), "error", columnNode.position);
+                }
+                return column;
+            });
+
+            let hasDefaultValues = node.values.length == 0 && node.select == null && node.columnList.length == 0;
+            if (node.columnList.length > 0 || hasDefaultValues) this.checkOmittedColumns(node, table, hasDefaultValues ? [] : columns);
+        }
+        let columnsAreKnown = table != null && !(table.isIncomplete && node.columnList.length == 0);
+
+        // Neither the values nor the select statement can access the columns of the table into which the records are inserted.
+        this.withHiddenSymbols(() => {
+            for (let row of node.values) {
+                if (columnsAreKnown && row.length != columns.length) {
+                    this.pushError(SymbolResolverMessages.InsertValueCount(columns.length, row.length), "error", row[0].position);
+                }
+                let fits = row.length == columns.length;
+                row.forEach((value, i) => this.resolveValue(value, fits ? columns[i] : null, node.replacesRecords));
+            }
+        });
+
+        if (node.select != null) {
+            this.symbolTableStack.pop();
+            let selectTable = this.resolveSelect(node.select);
+            this.symbolTableStack.push(symbolTable);
+            if (columnsAreKnown && !selectTable.isIncomplete) this.checkSelectedColumns(node, columns, selectTable);
+        }
+    }
+
+    private checkSelectedColumns(node: InsertNode, columns: (Column | null)[], selectTable: Table) {
+        if (columns.length != selectTable.columns.length) {
+            this.pushError(SymbolResolverMessages.InsertSelectColumnCount(columns.length, selectTable.columns.length), "error", node.position);
+            return;
+        }
+        columns.forEach((column, i) => {
+            let type = selectTable.columns[i].type;
+            let problem = column?.type == null || type == null ? undefined : getAssignmentProblem(type, column.type);
+            if (problem == null) return;
+            let selectedTerm = node.select.columnList.length == columns.length ? node.select.columnList[i] : null;
+            this.pushError(SymbolResolverMessages.InsertSelectTypeMismatch(type.toString(), i + 1, column.type.toString()), problem,
+                selectedTerm?.position ?? node.position);
+        });
+    }
+
+    /** Columns with "not null" but without default value need a value. */
+    private checkOmittedColumns(node: InsertNode, table: Table, columns: (Column | null)[]) {
+        if (node.replacesRecords) return;
+        for (let column of table.columns) {
+            if (columns.includes(column) || !column.notNull || column.isAutoIncrement || column.defaultValue != null) continue;
+            // SQLite assigns a value to a primary key of type integer
+            if (column.isPrimaryKey && column.type?.getBaseTypeName() == "integer" && table.primaryKey.length <= 1) continue;
+            this.pushError(SymbolResolverMessages.ColumnNeedsValue(column.identifier), "error", node.table.position);
+        }
+    }
+
+    // alter table
+
+    private resolveAlterTable(node: AlterTableNode) {
         node.symbolTable = this.pushNewSymbolTable(node.position, node.endPosition);
-        node.symbolTable.extractDatabaseStructure(this.databaseTool.databaseStructure);
+        this.offerAllTables(node.symbolTable, node.position, node.endPosition);
+        if (node.tableIdentifier == null) return;
 
-        if (node.tableIdentifier == null) {
+        let table = this.findTable(node.tableIdentifier);
+        if (table != null && this.isPending(table)) {
+            // The table doesn't exist yet, so the statement can only be checked right before its execution.
+            table.isIncomplete = true;
+            let action = node.actions[0];
+            if (action?.kind == "renameTable") this.addPendingTable(action.newName.name, null);
             return;
         }
 
@@ -430,75 +390,118 @@ export class SymbolResolver {
         }
     }
 
-    resolveUpdate(node: UpdateNode) {
-        let table = this.resolveTableOfWriteStatement(node);
-        if (table == null) return;
+    // create
 
-        for (let i = 0; i < node.columnIdentifiers.length; i++) {
-            let ci = node.columnIdentifiers[i];
-            if (ci == null) continue;
-
-            if (!table.columns.some(c => c.identifier == ci)) {
-                this.pushError(SymbolResolverMessages.NotAColumnOfTable(ci, node.tableIdentifier), "error", node.columnIdentifierPositions[i]);
-            }
-
-            this.resolveTerm(node.values[i]);
+    private addPendingTable(name: string, table: Table | null, type: "table" | "view" = "table") {
+        if (table == null) {
+            table = new Table(name);
+            table.isIncomplete = true;
         }
-
-        this.resolveTerm(node.whereNode);
+        table.identifier = name;
+        table.type = type;
+        table.size = 0;
+        this.pendingTables.push(table);
     }
 
+    /** Only an information because scripts usually remain in the editor after they have been executed. */
+    private checkNewName(name: string, ifNotExists: boolean, position: TextPosition) {
+        let table = this.findTable(name);
+        if (table != null && !ifNotExists) this.pushError(SymbolResolverMessages.NameExists(name, table.type == "view"), "info", position);
+    }
 
+    private resolveCreateTable(node: CreateTableNode) {
+        node.symbolTable = this.pushNewSymbolTable(node.position, node.endPosition);
+        this.offerAllTables(node.symbolTable, node.position, node.endPosition);
+        if (node.identifier == "") return;
+        this.checkNewName(node.identifier, node.ifNotExists, node.position);
 
-    resolveCreateTable(createTableNode: CreateTableNode) {
-
-        createTableNode.symbolTable = this.pushNewSymbolTable(createTableNode.position, createTableNode.endPosition);
-        createTableNode.symbolTable.extractDatabaseStructure(this.databaseTool.databaseStructure);
-
-        let thisTable: Table = {
-            identifier: createTableNode.identifier,
-            columns: null,
-            size: 0,
-            type: "table"
+        if (node.asSelect != null) {
+            let result = this.resolveSelect(node.asSelect);
+            this.addPendingTable(node.identifier, this.makeTable(node.identifier, result));
+            return;
         }
 
-        thisTable.columns = createTableNode.columnList.map(c => {
-            return {
-                identifier: c.identifier,
-                isNullable: false,
-                isPrimaryKey: c.isPrimary || containsName(createTableNode.combinedPrimaryKeyColumns, c.identifier),
-                isAutoIncrement: c.isAutoIncrement,
-                notNull: false,
-                references: null,
-                table: thisTable,
-                type: c.baseType,
-                defaultValue: c.defaultValue
+        let thisTable: Table = new Table(node.identifier);
+        let primaryKey = node.combinedPrimaryKeyColumns.length > 0 ? node.combinedPrimaryKeyColumns
+            : node.columnList.filter(c => c.isPrimary || c.isAutoIncrement).map(c => c.identifier);
+        thisTable.primaryKey = primaryKey;
+        thisTable.columns = node.columnList.map(c => {
+            let type: SQLType = c.baseType != null && c.parameters?.length > 0 ? new SQLDerivedType(c.baseType, c.parameters) : c.baseType;
+            let isPrimaryKey = containsName(primaryKey, c.identifier);
+            let column = new Column(c.identifier, type, thisTable, isPrimaryKey, !isPrimaryKey, c.defaultValue ?? null, c.isAutoIncrement);
+            column.notNull = c.notNull;
+            return column;
+        });
+        thisTable.isIncomplete = node.columnList.some(c => c.baseType == null) || node.columnList.length == 0;
+
+        this.symbolTableStack[this.symbolTableStack.length - 1].childSymbolTables[0]?.storeTableSymbols(thisTable);
+
+        node.columnList.forEach((column, i) => {
+            if (containsName(node.columnList.slice(0, i).map(c => c.identifier), column.identifier)) {
+                this.pushError(SymbolResolverMessages.ColumnIdentifierTwice(column.identifier), "error", column.position);
+            }
+            if (column.isAutoIncrement && column.baseType != null && !isIntegerType(column.baseType)) {
+                this.pushError(CreateTableMessages.AutoincrementNeedsInteger(column.identifier), "error", column.position);
             }
         });
 
-        createTableNode.symbolTable.storeTableSymbols(thisTable);
-
-        for (let columnNode of createTableNode.columnList) {
-            if (createTableNode.columnList.filter(c => c.identifier.toLocaleLowerCase() == columnNode.identifier.toLocaleLowerCase()).length > 1) {
-                this.pushError(SymbolResolverMessages.ColumnIdentifierTwice(columnNode.identifier), "error", columnNode.position);
+        let checkColumns = (columns: NameWithPosition[]) => {
+            let areKnown = true;
+            for (let { name, position } of columns) {
+                if (this.findColumn(thisTable, name) != null) continue;
+                this.pushError(SymbolResolverMessages.TableHasNoColumn(node.identifier, name), "error", position);
+                areKnown = false;
             }
-
-            if (columnNode.foreignKeyInfo != null) this.checkForeignKey(createTableNode, columnNode.foreignKeyInfo);
+            return areKnown;
         }
 
-        for (let fki of createTableNode.foreignKeyInfoList) this.checkForeignKey(createTableNode, fki);
+        checkColumns(node.keyColumns);
+        for (let column of node.columnList) {
+            if (column.foreignKeyInfo != null) this.checkForeignKey(node, thisTable, column.foreignKeyInfo);
+        }
+        for (let fki of node.foreignKeyInfoList) {
+            if (checkColumns(fki.columns)) this.checkForeignKey(node, thisTable, fki);
+        }
 
+        this.resolveChecks(node, thisTable);
+
+        this.addPendingTable(node.identifier, thisTable);
     }
 
-    private checkForeignKey(createTableNode: CreateTableNode, fki: ForeignKeyInfo) {
-        let tables = this.getCurrentSymbolTable().findTables(fki.referencesTable);
-        if (tables.length != 1) return;
-        let table = tables[0].table;
+    /** Check constraints can only access the columns of the table itself. */
+    private resolveChecks(node: CreateTableNode, table: Table) {
+        this.withHiddenSymbols(() => {
+            // This symbol table isn't used by the code completion.
+            this.symbolTableStack.push(new SymbolTable(null, node.position, node.endPosition));
+            let source = { name: table.identifier, table: table };
+            this.storeFromTable(source, node.position);
+            this.storeColumns(this.getColumns(source));
 
-        if (fki.referencesColumns == null) return;      // the parser has already reported an error
+            for (let check of [...node.checks, ...node.columnList.flatMap(c => c.checks ?? [])]) {
+                this.resolveCondition(check.term, "check");
+                let subquery = findTerm(check.term, t => t.type == TokenType.keywordSelect || t.type == TokenType.keywordExists);
+                if (subquery != null) this.pushError(CreateTableMessages.SubqueryInCheck(), "error", subquery.position);
+            }
+
+            this.symbolTableStack.pop();
+        });
+    }
+
+    private checkForeignKey(node: CreateTableNode, thisTable: Table, fki: ForeignKeyInfo) {
+        if (!fki.referencesTable || fki.referencesColumns == null) return;      // the parser has already reported an error
+
+        let isThisTable = sameName(fki.referencesTable, node.identifier);
+        let table = isThisTable ? thisTable : this.findTable(fki.referencesTable);
+        if (table == null) {
+            let isCreatedLater = this.module.sqlStatements.some(s => s.ast?.type == TokenType.keywordCreate && sameName(s.ast.identifier, fki.referencesTable));
+            if (!isCreatedLater) this.pushError(CreateTableMessages.ReferencedTableUnknown(fki.referencesTable), "warning", fki.referencesPosition);
+            return;
+        }
+        if (table.isIncomplete) return;
+
         let referencedNames = fki.referencesColumns.map(c => c.name);
         if (referencedNames.length == 0) {
-            referencedNames = this.getPrimaryKey(table, createTableNode);
+            referencedNames = table.primaryKey;
             if (referencedNames.length == 0) {
                 this.pushError(CreateTableMessages.ReferencedTableHasNoPrimaryKey(table.identifier), "error", fki.referencesPosition);
                 return;
@@ -509,507 +512,85 @@ export class SymbolResolver {
             }
         }
 
-        let referencedColumns = referencedNames.map(name => table.columns.find(c => sameName(c.identifier, name)));
-        if (referencedColumns.some(c => c?.type == null)) return;
+        let referencedColumns = referencedNames.map(name => this.findColumn(table, name));
+        let unknown = referencedColumns.findIndex(c => c == null);
+        if (unknown >= 0) {
+            this.pushError(SymbolResolverMessages.TableHasNoColumn(table.identifier, referencedNames[unknown]), "error", fki.referencesColumns[unknown].position);
+            return;
+        }
 
-        if (referencedColumns.length == 1) {
-            if (!referencedColumns[0].isPrimaryKey) {
-                this.pushError(SymbolResolverMessages.ReferencedColumnNotPrimaryKey(fki.referencesTable, referencedNames[0]), "warning", fki.referencesPosition);
-            }
-        } else if (table.columns.some(c => !c.isPrimaryKey == referencedColumns.includes(c))) {
-            this.pushError(CreateTableMessages.ReferencedColumnsNotPrimaryKey(table.identifier, referencedColumns.map(c => c.identifier)), "warning", fki.referencesPosition);
+        let isPrimaryKey = this.isSameKey(table.primaryKey, referencedNames);
+        if (!isPrimaryKey) {
+            // Standard SQL allows references to unique columns, too.
+            let level: ErrorLevel = this.isUniqueKey(node, table, isThisTable, referencedNames) ? "info" : "warning";
+            this.pushError(referencedColumns.length == 1 ? SymbolResolverMessages.ReferencedColumnNotPrimaryKey(table.identifier, referencedNames[0])
+                : CreateTableMessages.ReferencedColumnsNotPrimaryKey(table.identifier, referencedNames), level, fki.referencesPosition);
         }
 
         fki.columns.forEach((fkColumn, i) => {
-            let columnNode = createTableNode.columnList.find(cn => sameName(cn.identifier, fkColumn.name));
-            let column = referencedColumns[i];
-            if (columnNode?.baseType == null || column == null) return;
-            if (!column.type.canCastTo(columnNode.baseType)) {
-                this.pushError(SymbolResolverMessages.ForeignKeyTypeMismatch(columnNode.baseType.toString(), columnNode.identifier,
-                    column.type.toString(), table.identifier, column.identifier), "error", fki.referencesPosition);
+            let type = this.findColumn(thisTable, fkColumn.name)?.type;
+            let referencedType = referencedColumns[i]?.type;
+            if (type == null || referencedType == null) return;
+            if (!referencedType.canCastTo(type)) {
+                this.pushError(SymbolResolverMessages.ForeignKeyTypeMismatch(type.toString(), fkColumn.name,
+                    referencedType.toString(), table.identifier, referencedColumns[i].identifier), "error", fki.referencesPosition);
             }
         });
     }
 
-    /** Names of the columns in the order of the primary key's definition. The table may be the one which is just being created. */
-    private getPrimaryKey(table: Table, createTableNode: CreateTableNode): string[] {
-        if (!sameName(table.identifier, createTableNode.identifier)) {
-            return findTable(this.databaseTool.databaseStructure, table.identifier)?.primaryKey ?? [];
-        }
-        if (createTableNode.combinedPrimaryKeyColumns.length > 0) return createTableNode.combinedPrimaryKeyColumns;
-        return createTableNode.columnList.filter(c => c.isPrimary).map(c => c.identifier);
+    private isSameKey(key1: string[], key2: string[]): boolean {
+        return key1.length == key2.length && key2.every(name => containsName(key1, name));
     }
 
-    resolveTableOrSubQuery(tosNode: TableOrSubqueryNode, joinedTables: Table[]) {
-        if (tosNode == null) return;
-
-        switch (tosNode.type) {
-            case TokenType.table:
-                let tableList = this.tables.filter(t => t.identifier.toLowerCase() == tosNode.identifier.toLowerCase());
-                if (tableList.length == 0) {
-                    this.pushError(SymbolResolverMessages.NotATable(tosNode.identifier), "error", tosNode.position);
-                } else if (tableList.length > 1) {
-                    this.pushError(SymbolResolverMessages.IdentifierAmbiguousHere(tosNode.identifier), "error", tosNode.position);
-                } else {
-                    let table: Table = tableList[0];
-                    joinedTables.push(table);
-                    this.storeTableIntoSymbolTable(table, tosNode.position, tosNode.alias);
-                }
-
-                break;
-
-            case TokenType.keywordJoin:
-                this.resolveTableOrSubQuery(tosNode.firstOperand, joinedTables);
-                this.resolveTableOrSubQuery(tosNode.secondOperand, joinedTables);
-                break;
-
-            case TokenType.subquery:
-                tosNode.table = this.resolveSubquery(tosNode.query);
-                joinedTables.push(tosNode.table);
-                if (tosNode.alias != null) tosNode.table.identifier = tosNode.alias;
-                this.storeTableIntoSymbolTable(tosNode.table, tosNode.position);
-                break;
-
-            default:
-                break;
+    /** Is there a unique constraint for these columns? */
+    private isUniqueKey(node: CreateTableNode, table: Table, isThisTable: boolean, columns: string[]): boolean {
+        let createTableNode = isThisTable ? node
+            : <CreateTableNode>this.module.sqlStatements.find(s => s.ast?.type == TokenType.keywordCreate && sameName(s.ast.identifier, table.identifier))?.ast;
+        if (this.isPending(table) || isThisTable) {
+            return createTableNode == null || createTableNode.uniqueConstraints.some(u => this.isSameKey(u.columns, columns))
+                || createTableNode.columnList.some(c => c.isUnique && this.isSameKey([c.identifier], columns));
         }
+
+        let structure = findTable(this.databaseTool.databaseStructure, table.identifier);
+        return structure?.completeSQL != null && isUnique(structure, columns);
     }
 
-    storeTableIntoSymbolTable(table: Table, position: TextPosition, alias?: string) {
-        let symbolTable = this.getCurrentSymbolTable();
-        let tableName = alias ?? table.identifier;
-        if (tableName != null) {    // subqueries may have no name
-            symbolTable.storeSymbol({
-                identifier: tableName.toLowerCase(),
-                posOfDefinition: position,
-                table: table,
-                referencedOnPositions: []
-            });
+    private resolveCreateView(node: CreateViewNode) {
+        node.symbolTable = this.pushNewSymbolTable(node.position, node.endPosition);
+        this.checkNewName(node.identifier, node.ifNotExists, node.identifierPosition);
+
+        let result = this.resolveSelect(node.selectStatement);
+        let names = node.columnIdentifierList;
+        if (names.length > 0 && names.length != result.columns.length && !result.isIncomplete) {
+            this.pushError(SymbolResolverMessages.NamedColumnCount(node.identifier, names.length, result.columns.length), "error", node.identifierPosition);
         }
-        for (let column of table.columns) {
-            if (column.identifier == null) continue;    // e.g. count(*) without alias in a subquery
-            symbolTable.storeSymbol({
-                identifier: column.identifier.toLowerCase(),
-                posOfDefinition: null,
-                column: column,
-                tableAlias: alias,
-                referencedOnPositions: []
-            });
-        }
+        this.addPendingTable(node.identifier, this.makeTable(node.identifier, result, names), "view");
     }
 
-    private resolveTermWithoutErrors(node: TermNode) {
-        let errorCount = this.errorList.length;
-        this.resolveTerm(node);
-        this.errorList.length = errorCount;
-    }
+    private resolveCreateIndex(node: CreateIndexNode) {
+        node.symbolTable = this.pushNewSymbolTable(node.position, node.endPosition);
+        this.offerAllTables(node.symbolTable, node.position, node.endPosition);
 
-    resolveTerm(node: TermNode): SQLType {
-        if (node == null) return null;
-
-        switch (node.type) {
-
-            case TokenType.keywordBetween:
-                let firstOperand = this.resolveTerm(node.firstOperand);
-                let secondOperand = this.resolveTerm(node.secondOperand);
-                let thirdOperand = this.resolveTerm(node.thirdOperand);
-
-                if(firstOperand == null || secondOperand == null || thirdOperand == null) return null;
-
-                if(!firstOperand.canCastTo(SQLBaseType.getBaseType("double"))){
-                    this.pushError(SymbolResolverMessages.NumberExpected(), "error", node.firstOperand.position);
-                    return null;
-                }                
-                if(!secondOperand.canCastTo(SQLBaseType.getBaseType("double"))){
-                    this.pushError(SymbolResolverMessages.NumberExpected(), "error", node.secondOperand.position);
-                    return null;
-                }                
-                if(!thirdOperand.canCastTo(SQLBaseType.getBaseType("double"))){
-                    this.pushError(SymbolResolverMessages.NumberExpected(), "error", node.thirdOperand.position);
-                }        
-                return SQLBaseType.getBaseType("boolean");        
-                break;
-            case TokenType.binaryOp:
-                if ([TokenType.keywordIn, TokenType.keywordNotIn].indexOf(node.operator) >= 0) {
-                    return this.resolveNotIn(node);
-                }
-
-                let typeLeft = this.resolveTerm(node.firstOperand);
-                let typeRight = this.resolveTerm(node.secondOperand);
-                if (typeLeft != null && typeRight != null) {
-                    let resultType = typeLeft.getBinaryResultType(node.operator, typeRight);
-                    if (resultType == null) {
-                        this.pushError(SymbolResolverMessages.BinaryOperatorNotDefined(TokenTypeReadable[node.operator], typeLeft.toString(), typeRight.toString()), "error", node.position);
-                    }
-                    node.sqlType = resultType;
-                    return resultType;
-                } else {
-                    return null;
-                }
-                break;
-            case TokenType.unaryOp:
-                let operandType = this.resolveTerm(node.operand);
-                if (operandType != null) {
-                    let resultType1 = operandType.getUnaryResultType(node.operator);
-                    if (resultType1 == null) {
-                        this.pushError(SymbolResolverMessages.UnaryOperatorNotDefined(TokenTypeReadable[node.operator], operandType.toString()), "error", node.position);
-                    }
-                    node.sqlType = resultType1;
-                    return resultType1;
-                } else {
-                    return null;
-                }
-                break;
-            case TokenType.callMethod:
-                return this.resolveMethodCall(node);
-                break;
-            //    ConstantNode | IdentifierNode | DotNode | SelectNode | BracketsNode | StarAttributeNode | SelectNode | ListNode;
-
-            case TokenType.constantNode:
-                node.sqlType = SQLBaseType.fromConstantType(node.constantType);
-                return node.sqlType;
-                break;
-            case TokenType.identifier:
-                return this.resolveIdentifier(node);
-                break;
-            case TokenType.dot:
-                return this.resolveDot(node);
-                break;
-            case TokenType.keywordSelect:
-                let selectTable = this.resolveSubquery(node);
-                if (selectTable.columns.length != 1) {
-                    this.pushError(SymbolResolverMessages.SubqueryNeedsOneColumn(), "error", node.position);
-                    return null;
-                }
-                return selectTable.columns[0].type;
-                break;
-            case TokenType.rightBracket:   // BracketsNode
-                node.sqlType = this.resolveTerm(node.termInsideBrackets);
-                return node.sqlType;
-                break;
-            case TokenType.allColumns:
-                this.pushError(SymbolResolverMessages.StarNotAllowed(), "error", node.position);
-                break;
-            case TokenType.list:
-                this.pushError(SymbolResolverMessages.ListNotExpected(), "error", node.position);
-                break;
-            default:
-                break;
+        let name = node.indexIdentifier.name;
+        if (!node.ifNotExists && this.databaseTool.databaseStructure?.tables.some(t => t.indexes?.some(i => sameName(i.name, name)))) {
+            this.pushError(SymbolResolverMessages.IndexExists(name), "info", node.indexIdentifier.position);
         }
+        this.pendingIndexes.push(name);
 
-
-
-
-    }
-
-    resolveDot(node: DotNode): SQLType {
-        let tableSymbols = this.getCurrentSymbolTable().findTables(node.identifierLeft.identifier);
-        if (tableSymbols.length == 0 && this.getCurrentSymbolTable().isInsideSelectWithoutFrom()) {
-            let column = this.tables.find(t => t.identifier.toLowerCase() == node.identifierLeft.identifier.toLowerCase())
-                ?.columns.find(c => c.identifier.toLowerCase() == node.identifierRight.identifier.toLowerCase());
-            if (column != null) {
-                node.columnIdentifier = column.identifier;
-                node.sqlType = column.type;
-                return column.type;
-            }
-        }
-        if (tableSymbols.length == 0) {
-            this.pushError(SymbolResolverMessages.TableNotFound(node.identifierLeft.identifier), "error", node.identifierLeft.position);
-            return null;
-        }
-        if (tableSymbols.length > 1) {
-            this.pushError(SymbolResolverMessages.TableIdentifierAmbiguous(node.identifierLeft.identifier), "error", node.identifierLeft.position);
-            return null;
-        }
-        let table = tableSymbols[0].table;
-
-        let columns = table.columns.filter(c => c.identifier?.toLowerCase() == node.identifierRight.identifier.toLowerCase());
-
-        if (columns.length == 0) {
-            this.pushError(SymbolResolverMessages.TableHasNoColumn(node.identifierLeft.identifier, node.identifierRight.identifier), "error", node.identifierRight.position);
+        let table = this.findTable(node.tableIdentifier.name);
+        if (table == null) {
+            this.pushError(SymbolResolverMessages.TableUnknown(node.tableIdentifier.name), "error", node.tableIdentifier.position);
             return;
         }
-
-        if (columns.length > 1) {
-            this.pushError(SymbolResolverMessages.TableHasSeveralColumns(node.identifierLeft.identifier, node.identifierRight.identifier), "error", node.identifierRight.position);
+        if (table.type == "view") {
+            this.pushError(SymbolResolverMessages.ViewIsReadOnly(table.identifier), "error", node.tableIdentifier.position);
             return;
         }
-
-        let column = columns[0];
-        node.sqlType = column.type;
-        node.columnIdentifier = column.identifier;
-        return column.type;
-
+        for (let column of node.columns) {
+            if (this.findColumn(table, column.name) == null && !table.isIncomplete) {
+                this.pushError(SymbolResolverMessages.TableHasNoColumn(table.identifier, column.name), "error", column.position);
+            }
+        }
     }
-
-    resolveIdentifier(node: IdentifierNode): SQLType {
-        let symbols = this.getCurrentSymbolTable().findColumn(node.identifier);
-        if (symbols.length == 0 && this.getCurrentSymbolTable().isInsideSelectWithoutFrom()) {
-            let columns = this.tables.flatMap(t => t.columns).filter(c => c.identifier.toLowerCase() == node.identifier.toLowerCase());
-            if (columns.length > 0) {
-                node.columnIdentifier = columns[0].identifier;
-                // The type is unknown if columns of several tables have this identifier but different types.
-                let hasUniqueType = columns.every(c => c.type?.toString() == columns[0].type?.toString());
-                node.sqlType = hasUniqueType ? columns[0].type : null;
-                return node.sqlType;
-            }
-        }
-        if (symbols.length == 0) {
-            this.pushError(SymbolResolverMessages.IdentifierUnknown(node.identifier), "error", node.position);
-            return null;
-        }
-        if (symbols.length > 1) {
-            this.pushError(SymbolResolverMessages.IdentifierAmbiguous(node.identifier), "error", node.position);
-            return null;
-        }
-
-        let symbol = symbols[0];
-        node.columnIdentifier = symbol.column.identifier;
-        node.sqlType = symbol.column.type;
-        return symbol.column.type;
-    }
-
-    resolveMethodCall(node: MethodcallNode): SQLType {
-
-        let methodStore = SQLMethodStore.getInstance();
-        let methods = methodStore.getMethods(node.identifier);
-
-        if (node.identifier.toLocaleLowerCase() == 'concat') {
-            if(node.operands.length == 0){
-                this.pushError(SymbolResolverMessages.ConcatNeedsParameter(), "error", node.position);
-                return null;
-            }
-            for (let operand of node.operands) this.resolveTermWithoutErrors(operand);     // operands may have any type
-            let method = methods[0];
-            node.sqlType = method.returnType;
-
-            return node.sqlType;
-        } else {
-            let isCountMethod = node.identifier.toLocaleLowerCase() == "count";
-            if(!isCountMethod){
-                methods = methods.filter(m => m.parameters.length == node.operands.length);
-            }
-            if (node.operands.length == 1 && node.operands[0].type == TokenType.allColumns) {
-                methods = methods.filter(m => m.acceptsStarParameter);
-                if (methods.length > 0) {
-                    node.sqlType = methods[0].returnType;
-                    return node.sqlType;
-                }
-            }
-
-            if (methods.length == 0) {
-                this.pushError(SymbolResolverMessages.NoMatchingMethod(node.identifier), "error", node.position);
-                return null;
-            }
-
-            let operandTypes = node.operands.map(operand => this.resolveTerm(operand));
-            if (operandTypes.some(type => type == null)) {
-                node.sqlType = methods[0].returnType;
-                return node.sqlType;
-            }
-
-            // SQLite can't add time values, see TimeSumTranslator
-            if (node.identifier.toLowerCase() == "sum" && operandTypes[0].getBaseTypeName() == "time") {
-                this.timeSums.calls.push(node);
-                node.sqlType = operandTypes[0];
-                return node.sqlType;
-            }
-
-            for (let method of methods) {
-                let found = true;
-                for (let i = 0; i < method.parameters.length; i++) {
-                    let methodParameter = method.parameters[i];
-                    let operandType = operandTypes[i];
-                    if(operandType == null) continue
-                    if (!operandType.canCastTo(methodParameter.type)) {
-                        found = false;
-                        break;
-                    }
-                }
-                if (found || isCountMethod) {
-                    node.sqlType = method.returnType;
-                    return node.sqlType;
-                }
-            }
-
-            this.pushError(SymbolResolverMessages.NoMatchingMethod(node.identifier), "error", node.position);
-            return null;
-        }
-
-
-    }
-
-    resolveNotIn(node: BinaryOpNode): SQLType {
-
-        if (node.firstOperand == null || node.secondOperand == null) return null;
-
-        let operatorString = TokenTypeReadable[node.operator];
-
-        this.resolveTerm(node.firstOperand);
-        let leftType = node.firstOperand.sqlType;
-        if (leftType != null) {
-            if (node.secondOperand.type == TokenType.keywordSelect) {
-                let selectNode = node.secondOperand;
-                let resultColumns = this.resolveSubquery(selectNode).columns;
-                // There are no columns if * refers to an unknown table. This error is already reported.
-                if (resultColumns.length > 1) {
-                    this.pushError(SymbolResolverMessages.SubqueryAfterOperatorNeedsOneColumn(operatorString), "error", selectNode.position);
-                }
-                let pType = resultColumns[0]?.type;     // null if the column is unknown
-                if (pType != null && !pType.canCastTo(leftType)) {
-                    this.pushError(SymbolResolverMessages.SubqueryTypeMismatch(pType.toString(), leftType.toString()), "error", selectNode.position);
-                }
-            } else if (node.secondOperand.type == TokenType.list) {
-                let listNode = node.secondOperand;
-                for (let element of listNode.elements) {
-                    let elementType = SQLBaseType.fromConstantType(element.constantType);
-                    element.sqlType = elementType;
-                    if (!elementType.canCastTo(leftType)) {
-                        this.pushError(SymbolResolverMessages.ListElementTypeMismatch(element.constant, elementType.toString(), leftType.toString(), operatorString), "error", element.position);
-                    }
-                }
-            } else {
-                this.pushError(SymbolResolverMessages.InNeedsSubqueryOrList(), "error", node.secondOperand.position);
-            }
-
-        }
-
-        return SQLBaseType.getBaseType("boolean");
-    }
-
-    resolveCreateView(astNode: CreateViewNode){
-        let symbolTable = this.pushNewSymbolTable(astNode.position, astNode.endPosition);
-        this.resolveSelect(astNode.selectStatement, []);
-        symbolTable.childSymbolTables.push(this.symbolTableStack.pop());
-    }
-
-
-    resolveInsert(astNode: InsertNode) {
-
-        let table: Table = null;
-        let symbolTable = this.pushNewSymbolTable(astNode.position, astNode.select?.position ?? astNode.endPosition);
-        if (astNode.table != null) {
-            astNode.table.table = this.tables.find(t => t.identifier.toLowerCase() == astNode.table.identifier.toLocaleLowerCase());
-            if (astNode.table.table == null) {
-                this.pushError(SymbolResolverMessages.TableDoesntExist(astNode.table.identifier), "error", astNode.table.position);
-            } else {
-                table = astNode.table.table;
-                symbolTable.storeTableSymbols(table);
-            }
-        }
-
-        let tableCompletionTo = astNode.endPosition;
-        if (astNode.valuesPosition != null) tableCompletionTo = astNode.valuesPosition;
-        if (astNode.columnsPosition != null) tableCompletionTo = astNode.columnsPosition;
-
-        this.module.addCompletionHint(astNode.position, tableCompletionTo, false, true, ["into", "values"]);
-
-        if (table != null) {
-            this.module.addCompletionHint(tableCompletionTo, astNode.valuesPosition == null ? astNode.endPosition : astNode.valuesPosition, true, false, ["values"]);
-        }
-
-        // only for code completion
-        new SymbolTable(symbolTable, astNode.position, tableCompletionTo).extractDatabaseStructure(this.databaseTool.databaseStructure);
-
-        let columns: Column[] = [];
-        // Parse column list
-        if (astNode.columnList.length == 0) {
-            if (table != null) {
-                columns = table.columns;
-            }
-        } else {
-            if (table != null) {
-                for (let columnNode of astNode.columnList) {
-                    let column = table.columns.find(c => c.identifier.toLowerCase() == columnNode.identifier.toLowerCase());
-                    if (column == null) {
-                        this.pushError(SymbolResolverMessages.TableHasNoColumn(table.identifier, columnNode.identifier), "error", columnNode.position);
-                    } else {
-                        columns.push(column);
-                    }
-                }
-            }
-        }
-
-        let selectTable: Table = null;
-        if (astNode.select != null) {
-            // The select statement can't access the columns of the table into which the records are inserted.
-            this.symbolTableStack.pop();
-            selectTable = this.resolveSubquery(astNode.select);
-            this.symbolTableStack.push(symbolTable);
-        }
-
-        if (columns.length > 0) {
-            if (astNode.select != null) {
-                let table = selectTable;
-                if (table?.columns != null) {
-                    if (columns.length != table.columns.length) {
-                        this.pushError(SymbolResolverMessages.InsertSelectColumnCount(columns.length, table.columns.length), "error", astNode.position);
-                    } else {
-                        for (let i = 0; i < columns.length; i++) {
-                            let insertColumn = columns[i];
-                            let selectColumn = table.columns[i];
-                            if (insertColumn.type != null && selectColumn.type != null) {
-                                if (!selectColumn.type.canCastTo(insertColumn.type)) {
-                                    this.pushError(SymbolResolverMessages.InsertSelectTypeMismatch(selectColumn.type.toString(), i + 1,
-                                        insertColumn.type.toString()), "error", astNode.position);
-                                }
-                            }
-                        }
-                    }
-                }
-
-
-            } else {
-                // Parse value lists
-                for (let valueList of astNode.values) {
-                    if (valueList.length != columns.length && valueList.length > 0) {
-                        this.pushError(SymbolResolverMessages.InsertValueCount(columns.length, valueList.length), "error", valueList[0].position);
-                    } else {
-                        for (let i = 0; i < valueList.length; i++) {
-                            let value = valueList[i];
-                            let column = columns[i];
-                            value.sqlType = SQLBaseType.fromConstantType(value.constantType);
-                            // constantType == 40 means: null
-                            // TODO: check if column is nullable!
-                            let destType = column.type.toString().toLocaleLowerCase();
-                            if (value.constantType == TokenType.keywordNull) {
-                                if (!column.isNullable || column.notNull) {
-                                    this.pushError(SymbolResolverMessages.ColumnNotNullable(column.identifier), "error", value.position);
-                                }
-                            } else if (!value.sqlType.canCastTo(column.type)) {
-                                let error: string = SymbolResolverMessages.ValueTypeMismatch(value.constant, value.sqlType.toString(), column.type.toString(), column.identifier);
-
-                                if (destType == "date") error += SymbolResolverMessages.DateHint();
-                                if (destType == "datetime" || destType == "timestamp") error += SymbolResolverMessages.TimestampHint();
-
-                                this.pushError(error, "error", value.position);
-                            } else if (destType == "date") {
-                                if (!isDate(value.constant)) {
-                                    let error: string = SymbolResolverMessages.WrongValueFormat(value.constant, "date") + SymbolResolverMessages.DateHint();
-                                    this.pushError(error, "error", value.position);
-                                }
-                            } else if (destType == "datetime" || destType == "timestamp") {
-                                if (!isDateTime(value.constant)) {
-                                    let error: string = SymbolResolverMessages.WrongValueFormat(value.constant, destType) + SymbolResolverMessages.TimestampHint();
-                                    this.pushError(error, "error", value.position);
-                                }
-                            } else if (destType == "time") {
-                                if (!isTime(value.constant)) {
-                                    let error: string = SymbolResolverMessages.WrongValueFormat(value.constant, destType) + SymbolResolverMessages.TimeHint();
-                                    this.pushError(error, "error", value.position);
-                                }
-                            }
-                        }
-                    }
-                }
-
-            }
-        }
-
-    }
-
-
 
 }
-
-

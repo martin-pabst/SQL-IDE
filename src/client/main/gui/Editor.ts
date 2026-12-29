@@ -475,11 +475,8 @@ export class Editor {
             if (sqlStatement != null) {
                 if (sqlStatement.hasErrors) {
                     classname = "jo_highlightStatementRed";
-                    if (sqlStatement.acceptedBySQLite) {
-                        classname = "jo_highlightStatementYellow";
-                        executeActionActive = true;
-                    }
                 } else {
+                    if (sqlStatement.hasWarnings) classname = "jo_highlightStatementYellow";
                     executeActionActive = true;
                 }
 

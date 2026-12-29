@@ -1,106 +1,63 @@
+import { makeTranslatedStatement } from "../../sqljs-worker/AtomicScript.js";
 import { TokenType } from "../lexer/Token.js";
-import { ConstantNode, CreateTableColumnNode, CreateTableNode, ForeignKeyInfo, InsertNode, NameWithPosition } from "./AST.js";
+import { CheckInfo, CreateTableColumnNode, CreateTableNode, ForeignKeyInfo, NameWithPosition } from "./AST.js";
 import { CreateTableMessages } from "./CreateTableMessages.js";
 import { SQLStatement } from "./Parser.js";
-import { makeTranslatedStatement } from "../../sqljs-worker/AtomicScript.js";
-import { translateTimeSums } from "./TimeSumTranslator.js";
-import { quoteIdentifier, quoteReservedIdentifiers, stringToLiteral } from "./SQLQuoting.js";
+import { containsName, sameName } from "./SQLiteTableDefinition.js";
+import { quoteIdentifier } from "./SQLQuoting.js";
+import { translateStatement } from "./StatementTranslator.js";
 
+/**
+ * Translates statements which modify the database into statements SQLite can execute. They are stored and executed each time the
+ * database is loaded.
+ */
 export class StatementCleaner {
 
-    MaxRowsPerInsert: number = 300;
+    /** Longer statements are stored only once, not together with the original statement. */
+    static MaxLengthWithOriginal: number = 20000;
 
-    clean(statement: SQLStatement): string {
-        switch (statement.ast.type) {
-            case TokenType.keywordCreate:   // Create Table statement
-                statement.sqlCleaned = this.cleanCreateTableStatement(statement.ast);
-                return statement.sqlCleaned;
-            case TokenType.keywordInsert:
-                if(statement.ast.select != null){
-                    return this.cleanOtherStatement(statement);
-                } else {
-                    statement.sqlCleaned = this.cleanInsertStatement(statement.ast);
-                    return statement.sqlCleaned;
-                }
-            default:
-                return this.cleanOtherStatement(statement);
+    /**
+     * @param storeOriginal If the statement is changed, then its original text is stored as comment for the write history.
+     */
+    clean(statement: SQLStatement, storeOriginal: boolean = true): string {
+        if (statement.ast.type == TokenType.keywordCreate && statement.ast.asSelect == null) {
+            statement.sqlCleaned = this.cleanCreateTableStatement(statement.ast);
+            return statement.sqlCleaned;
         }
-    }
 
-    private cleanOtherStatement(statement: SQLStatement): string {
-        let translated = translateTimeSums(statement);
-        let sql = quoteReservedIdentifiers(translated);
-        // The write history shows the original statement.
-        if (translated != statement.sql) sql = makeTranslatedStatement(statement.sql, sql);
+        let { sql, isTranslated } = translateStatement(statement);
+        if (isTranslated && storeOriginal && statement.sql.length <= StatementCleaner.MaxLengthWithOriginal) {
+            sql = makeTranslatedStatement(statement.sql, sql);
+        }
         if (sql != statement.sql) statement.sqlCleaned = sql;
         return sql;
     }
 
-
-    cleanInsertStatement(ast: InsertNode): string {
-        let statementHeader: string = `insert into ${this.escapeIdentifier(ast.table.identifier)}`;
-
-        if (ast.columnList != null && ast.columnList.length > 0) {
-            statementHeader += `(${ast.columnList.map(c => this.escapeIdentifier(c.identifier)).join(", ")})`;
-        }
-
-        statementHeader += '\nvalues';
-
-        let st = "";
-
-        let lines: string[] = [];
-        if (ast.values != null && ast.values.length > 0) {
-            for (let vline of ast.values) {
-                lines.push(`\n(${vline.map(v => this.cleanValue(v)).join(", ")})`);
-            }
-            //st += lines.join(",\n");
-        }
-
-        while (lines.length > 0) {
-            st += statementHeader;
-            st += lines.splice(0, Math.max(this.MaxRowsPerInsert, lines.length)).join(",\n");
-            st += ";\n";
-        }
-
-        return st;
-
-    }
-
-    cleanValue(v: ConstantNode) {
-        if (v.constantType == TokenType.stringConstant) {
-            return stringToLiteral(v.constant);
-        } else {
-            return v.constant;
-        }
-    }
-
     cleanCreateTableStatement(ast: CreateTableNode): string {
-        let st: string = `create table ${ast.ifNotExists ? " if not exists" : ""} ${this.escapeIdentifier(ast.identifier)}(\n   `;
+        let autoIncrementColumn = ast.columnList.find(c => c.isAutoIncrement);
+        let primaryKey = ast.combinedPrimaryKeyColumns;
 
-        st += ast.columnList.map(column => this.cleanColumnDef(column, ast.combinedPrimaryKeyColumns.map(c => c.toLocaleLowerCase()))).join(",\n   ");
-        if (ast.foreignKeyInfoList != null && ast.foreignKeyInfoList.length > 0) {
-            st += ",\n   " + ast.foreignKeyInfoList.map(fki => this.cleanForeignKeyInfo(fki)).join(",\n   ");
-        }
+        let definitions = ast.columnList.map(column => this.cleanColumnDef(column, primaryKey));
 
-        let pkc = ast.combinedPrimaryKeyColumns.slice(); //.map(s => s.toLocaleLowerCase());
-        for (let column of ast.columnList) {
-            let c = column.identifier;
-            if (column.isAutoIncrement && pkc.indexOf(c) >= 0) {
-                pkc.splice(pkc.indexOf(c), 1);
+        definitions.push(...ast.foreignKeyInfoList.map(fki => this.cleanForeignKeyInfo(fki)));
+
+        if (primaryKey.length > 0) {
+            // In SQLite a column with autoincrement has to be the only one of the primary key.
+            let isPartOfColumn = primaryKey.length == 1 && autoIncrementColumn != null && sameName(primaryKey[0], autoIncrementColumn.identifier);
+            let keyword = autoIncrementColumn == null ? "primary key" : "unique";
+            if (!isPartOfColumn) {
+                definitions.push(`${this.constraintPraefix(ast.primaryKeyName)}${keyword}(${this.escapeIdentifiers(primaryKey).join(", ")})`);
             }
         }
 
-        if (pkc.length > 0) {
-            st += `,\n   ${this.constraintPraefix(ast.primaryKeyName)}primary key(${this.escapeIdentifiers(pkc).join(", ")})`;
-        }
+        definitions.push(...ast.uniqueConstraints.map(uk => `${this.constraintPraefix(uk.name)}unique(${this.escapeIdentifiers(uk.columns).join(", ")})`));
+        definitions.push(...ast.checks.map(check => this.cleanCheck(check)));
 
-        if (ast.uniqueConstraints.length > 0) {
-            st += ",\n   " + ast.uniqueConstraints.map(uk => this.constraintPraefix(uk.name) + 'unique(' + this.escapeIdentifiers(uk.columns).join(", ") + ")").join(",\n   ");
-        }
+        return `create table ${ast.ifNotExists ? " if not exists" : ""} ${this.escapeIdentifier(ast.identifier)}(\n   ${definitions.join(",\n   ")}\n);`;
+    }
 
-        st += '\n);';
-
-        return st;
+    private cleanCheck(check: CheckInfo): string {
+        return `${this.constraintPraefix(check.name)}check(${check.getText()})`;
     }
 
     constraintPraefix(name: string | undefined): string {
@@ -115,6 +72,7 @@ export class StatementCleaner {
         if (fki.onUpdate) {
             fkiString += ` on update ` + fki.onUpdate;
         }
+        if (fki.isDeferred) fkiString += " deferrable initially deferred";
         return fkiString;
     }
 
@@ -131,11 +89,10 @@ export class StatementCleaner {
 
     cleanColumnDef(column: CreateTableColumnNode, combinedPrimaryKeyColumns: string[]): string {
 
-        // The parser has already reported an error, but statements with errors are executed, too.
         if (column.baseType == null) throw new Error(CreateTableMessages.DatatypeMissing(column.identifier));
 
         let type = column.baseType.getSQLiteType();
-        if (type == "int" && column.isAutoIncrement) {
+        if (column.isAutoIncrement) {
             type = "integer";
         }
 
@@ -143,7 +100,7 @@ export class StatementCleaner {
         if (column.parameters != null && column.parameters.length > 0 && !column.isAutoIncrement) {
             st += `(${column.parameters.join(", ")})`;
         }
-        if (column.notNull || combinedPrimaryKeyColumns.indexOf(column.identifier.toLocaleLowerCase()) >= 0) {
+        if (column.notNull || containsName(combinedPrimaryKeyColumns, column.identifier)) {
             st += " not null";
         }
         if (column.defaultValue != null) {
@@ -167,6 +124,7 @@ export class StatementCleaner {
             if(fki.onUpdate){
                 st += " on update " + fki.onUpdate;
             }
+            if (fki.isDeferred) st += " deferrable initially deferred";
         }
         if (column.collate != null) {
             let collate = column.collate.toLocaleLowerCase();
@@ -179,6 +137,7 @@ export class StatementCleaner {
         if (checkFunction != "") {
             st += " " + checkFunction;
         }
+        for (let check of column.checks ?? []) st += " " + this.cleanCheck(check);
         return st;
     }
 

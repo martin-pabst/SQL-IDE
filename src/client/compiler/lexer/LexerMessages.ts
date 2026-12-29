@@ -12,21 +12,27 @@ export class LexerMessages {
     })
 
     static UnknownEscapeSequence = (char: string) => lm({
-        "de": `Die Escape-Sequenz \\${char} gibt es nicht.`,
-        "en": `The escape sequence \\${char} doesn't exist.`,
-        "fr": `La séquence d'échappement \\${char} n'existe pas.`
+        "de": `Die Escape-Sequenz \\${char} gibt es nicht, der Backslash wird daher ignoriert. Soll der Text einen Backslash enthalten, dann schreiben Sie \\\\.`,
+        "en": `The escape sequence \\${char} doesn't exist, so the backslash is ignored. If the text is to contain a backslash, write \\\\.`,
+        "fr": `La séquence d'échappement \\${char} n'existe pas, la barre oblique inverse est donc ignorée. Si le texte doit contenir une barre oblique inverse, écrivez \\\\.`
     })
 
-    static EndOfCharConstantExpected = () => lm({
-        "de": "Das Ende der char-Konstante wird erwartet (').",
-        "en": "Expected the end of the char constant (').",
-        "fr": "La fin de la constante char est attendue (')."
+    static BackslashHint = (quote: string) => lm({
+        "de": `(\\${quote} steht für das Zeichen ${quote} und beendet die Konstante daher nicht. Für einen Backslash schreiben Sie \\\\.)`,
+        "en": `(\\${quote} stands for the character ${quote}, so it doesn't end the constant. For a backslash write \\\\.)`,
+        "fr": `(\\${quote} représente le caractère ${quote} et ne termine donc pas la constante. Pour une barre oblique inverse, écrivez \\\\.)`
     })
 
-    static UnknownUnicodeCharacter = (hex: string) => lm({
-        "de": `Unbekanntes Unicode-Zeichen: u${hex}`,
-        "en": `Unknown unicode character: u${hex}`,
-        "fr": `Caractère Unicode inconnu : u${hex}`
+    static DoubleEqual = () => lm({
+        "de": "In SQL vergleicht man mit einem einfachen Gleichheitszeichen: =",
+        "en": "In SQL a single equals sign is used for comparisons: =",
+        "fr": "En SQL, on compare avec un seul signe égal : ="
+    })
+
+    static InvalidNumber = (text: string) => lm({
+        "de": `${text} ist keine gültige Zahl.`,
+        "en": `${text} is not a valid number.`,
+        "fr": `${text} n'est pas un nombre valide.`
     })
 
     static EndOfLineInsideString = () => lm({
@@ -41,12 +47,6 @@ export class LexerMessages {
         "fr": "La fin du fichier a été atteinte à l'intérieur d'un commentaire sur plusieurs lignes (/*... */)."
     })
 
-    static FloatConstantWithRadix = () => lm({
-        "de": "Eine float/double-Konstante darf nicht mit 0, 0b oder 0x beginnen.",
-        "en": "A float/double constant must not start with 0, 0b or 0x.",
-        "fr": "Une constante float/double ne doit pas commencer par 0, 0b ou 0x."
-    })
-
     // Names of token types
 
     static Identifier = () => lm({ "de": "ein Bezeichner", "en": "an identifier", "fr": "un identificateur" })
@@ -54,6 +54,7 @@ export class LexerMessages {
     static FloatingPointConstant = () => lm({ "de": "eine Fließkomma-Konstante", "en": "a floating point constant", "fr": "une constante à virgule flottante" })
     static BooleanConstant = () => lm({ "de": "eine boolesche Konstante", "en": "a boolean constant", "fr": "une constante booléenne" })
     static StringConstant = () => lm({ "de": "eine Zeichenketten-Konstante", "en": "a string constant", "fr": "une chaîne de caractères" })
+    static BlobConstant = () => lm({ "de": "eine Blob-Konstante", "en": "a blob constant", "fr": "une constante blob" })
     static CharConstant = () => lm({ "de": "eine char-Konstante", "en": "a char constant", "fr": "une constante char" })
     static Space = () => lm({ "de": "ein Leerzeichen", "en": "a space", "fr": "une espace" })
     static Tab = () => lm({ "de": "ein Tabulatorzeichen", "en": "a tab character", "fr": "une tabulation" })

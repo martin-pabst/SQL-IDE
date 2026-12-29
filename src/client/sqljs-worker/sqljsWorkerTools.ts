@@ -1,7 +1,6 @@
-import { registerTimeFunctions } from './TimeFunctions.js'
-/**
- * BEWARE: Identical function in sqljsWorker.ts!!
- */
+import { registerDateFunctions, registerTextFunctions, registerTimeFunctions } from './SQLFunctions.js'
+
+/** Used by the worker, WorkerSim and tests */
 export function createDb(SQL, buffer) {
 
     const db = new SQL.Database(buffer);
@@ -110,33 +109,6 @@ export function createDb(SQL, buffer) {
         }
     });
 
-    db.create_function("month", function (inputText) {
-        var dateformat = /^\d{4}[\/\-](0?[1-9]|1[012])[\/\-](0?[1-9]|[12][0-9]|3[01])$/;
-        let match = inputText.match(dateformat);
-        if (match) {
-            return Number(match[1]);
-        }
-        return -1;
-    })
-
-    db.create_function("day", function (inputText) {
-        var dateformat = /^\d{4}[\/\-](0?[1-9]|1[012])[\/\-](0?[1-9]|[12][0-9]|3[01])$/;
-        let match = inputText.match(dateformat);
-        if (match) {
-            return Number(match[2]);
-        }
-        return -1;
-    })
-
-    db.create_function("year", function (inputText) {
-        var dateformat = /^(\d{4})[\/\-](0?[1-9]|1[012])[\/\-](0?[1-9]|[12][0-9]|3[01])$/;
-        let match = inputText.match(dateformat);
-        if (match) {
-            return Number(match[1]);
-        }
-        return -1;
-    })
-
     db.create_function("isTime", function (inputText) {
         if (inputText == null) return true;
 
@@ -147,18 +119,9 @@ export function createDb(SQL, buffer) {
         return inputText.match(timeformat) != null;
     });
 
-    db.create_function("concat", function (arg) {
-        if (arguments == null) return "";
-        let erg = "";
-        for (let i = 0; i < arguments.length; i++) {
-            erg += ("" + arguments[i]);
-        }
-        return erg;
-    })
-
-
-
     registerTimeFunctions(db);
+    registerDateFunctions(db);
+    registerTextFunctions(db);
 
     return db;
 }

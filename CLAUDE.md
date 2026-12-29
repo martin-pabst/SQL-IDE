@@ -18,7 +18,7 @@ npm run build-embedded # tsc + embedded only (vite.config-embedded.ts)
 npx tsc                # type check only (noEmit is set in tsconfig.json)
 ```
 
-- There is no linter and no general test suite. `node src/development/AlterTableTest.js` is a regression test for `alter table` and for `alter` as identifier. It runs lexer, parser, translation and sql.js in Node.js, without a browser. `node src/development/GroupByTest.js` tests the check of selected columns against `group by`, subqueries, the visibility of columns and sums of time values in the same way.
+- There is no linter and no general test suite. `node src/development/AlterTableTest.js` is a regression test for `alter table` and for `alter` as identifier. It runs lexer, parser, translation and sql.js in Node.js, without a browser. `node src/development/GroupByTest.js` tests the check of selected columns against `group by`, subqueries, the visibility of columns and sums of time values in the same way. `node src/development/CompilerTest.js` contains the examples of `documentation/claude-tasks/bug-hunting.md`: supported syntax, messages, translated SQL and the MySQL import. Run all three after changes of the compiler.
 - Dev pages: `/` = full IDE (needs the backend running on :5500 to log in); `/embedded.html` = embedded demo (works standalone). `.vscode/launch.json` has Chrome debug configs for both.
 - `npm run deploy` (`src/development/ZipAndUpload.js`) uploads `dist/` to the production server over SSH using keys in the git-ignored `intern/` folder. Never run it unless explicitly asked.
 - `npm run build_tools` is stale: `tsconfig_development-tools.json` does not exist.
@@ -36,17 +36,21 @@ The two Vite configs share `vite.config-common.ts`, which injects the `APP_VERSI
 ### Compiler (`src/client/compiler/`)
 `Compiler.compile(moduleStore)` runs three passes over every `Module` (one `Module` per editor file):
 1. `Lexer` → tokens (+ bracket errors)
-2. `Parser` → AST (`AST.ts`) and `SQLStatement`s
-3. `SymbolResolver` → resolves tables/columns against the **live database schema** (`DatabaseTool.databaseStructure`) and checks types (`SQLTypes.ts`, `SQLMethods.ts`)
+2. `Parser` (statements) extends `QueryParser` (select statements and terms) extends `TokenReader` → AST (`AST.ts`) and `SQLStatement`s. A token which doesn't fit makes the whole statement erroneous (`hasSyntaxErrors`), so that a statement is never executed in a truncated form.
+3. `SymbolResolver` (statements) extends `QueryResolver` (select statements and terms) → resolves tables/columns against the **live database schema** (`DatabaseTool.databaseStructure`) and tables created by preceding statements, and checks types (`SQLTypes.ts`, `SQLMethods.ts`). `GroupByChecker` checks the columns against `group by`. Each term must be resolved exactly once, because the translation is collected on the way.
+
+Levels of messages: `error` (red) blocks the statement. `warning` (yellow) is for SQL which SQLite executes but which isn't valid in the SQL standard or probably a mistake (`aktiv = 1`, `delete` without `where`); it can be started. Valid standard SQL must not be reported. Comparisons between text and number are errors on purpose.
 
 `Main.startTimer()` calls `compileIfDirty()` every 500 ms. Errors go to `ErrorManager` → Monaco markers. `SemicolonAngel` tracks and inserts missing semicolons. The `Module`'s symbol tables and identifier positions back the Monaco providers (`MyCompletionItemProvider`, `MyHoverProvider`, `MySignatureHelpProvider`, `MyReferenceProvider`, `MyCodeActionProvider`). These are registered in `main/gui/Editor.ts` for the custom language id `vscSQL`, which is defined in `VSCSql.ts`.
 
 ### Execution path
 Ctrl+Enter → `ResultsetPresenter.executeSelectedStatements()`:
 - Only the **last** SELECT is actually executed. If it has no `LIMIT`, `limit 100000` is appended.
-- Modifying statements are rewritten by `StatementCleaner` (MySQL → SQLite-compatible CREATE TABLE, batched INSERTs) before execution. `MySqlImporter` uses the same cleaner.
+- Statements with errors aren't executed (`isExecutable`), the others of the selection are. If the selection contains `rollback`, nothing is executed, because each statement is stored at once.
+- What SQLite doesn't understand is translated by `StatementEdits` (`StatementTranslator.ts`): parser and resolver collect punctual changes, the rest of the user's text stays as it is. Select statements use `translateQuery`, modifying ones `translateStatement`.
+- `create table` and long `insert` statements are rewritten by `StatementCleaner` (MySQL → SQLite-compatible CREATE TABLE, batched INSERTs). `MySqlImporter` uses the same cleaner, with `new Lexer(true)` and `new Parser(true)` for syntax which only occurs in dumps, and reports what it couldn't import.
 - `ALTER TABLE` is translated by `AlterTableTranslator`. What SQLite can't do itself becomes a script that rebuilds the table (`SQLiteTableDefinition` splits the CREATE TABLE text and keeps unchanged parts literally). Such scripts are stored as one statement. They start with `/*SQL-IDE:atomic ...*/` followed by the original statement as comment, and `executeSQL` in `AtomicScript.ts` runs them in a transaction with foreign keys off. The format must stay backwards compatible because stored scripts are replayed on every load. Details: `documentation/claude-tasks/alter_table.md`.
-- `sum(a)` with an operand of type `time` is rewritten to `sec_to_time(sum(time_to_sec(a)))` by `translateTimeSums` (`TimeSumTranslator.ts`), because SQLite stores times as text. `SymbolResolver` collects the calls. The two functions are registered in `TimeFunctions.ts` and occur in stored statements, so keep them.
+- `sum(a)` with an operand of type `time` is translated to `sec_to_time(sum(time_to_sec(a)))`, because SQLite stores times as text. Functions which SQLite doesn't have (these two, `year`, `datediff`, `left`, ...) are registered in `src/client/sqljs-worker/SQLFunctions.ts`. They occur in stored statements, so never remove them or make them stricter (this applies to `isDate`, too).
 - `DatabaseTool` (`src/client/sqljs-worker/DatabaseTools.ts`) posts queries to the sql.js Web Worker (`sqljsWorker.ts`) and matches replies to callbacks by query id. When `window.jo_doc` is set (embedded in a cross-origin iframe, where workers are blocked), `WorkerSim` runs sql.js on the main thread instead.
 
 ### Database persistence model
@@ -87,7 +91,9 @@ Icons are CSS classes `img_<name>` in `assets/css/icons.css`. Each one shows `as
 ## Conventions and gotchas
 - Relative TS imports mostly use the `.js` extension (`import { Lexer } from "./lexer/Lexer.js"`). Follow the surrounding file.
 - `tsconfig.json` has `strict: false`.
-- `alter` (German for "age") is a common column name. The lexer treats it as a keyword only in front of `table`. It is reserved in SQLite, so SQL that is passed through needs `quoteReservedIdentifiers` (backticks, because SQLite turns an unknown `"alter"` into a string constant).
+- `alter` (German for "age") is a common column name. The lexer treats it as a keyword only in front of `table`. Many other keywords (`start`, `comment`, `key`, `first`, ...) are allowed as identifiers, too. Those which are reserved in SQLite (`isReservedInSQLite` in `SQLQuoting.ts`) are put in backticks by `StatementEdits`, because SQLite turns an unknown `"alter"` into a string constant.
+- Backslashes in string constants are escape characters as in MySQL, in the editor as well as in dumps.
+- Compiler messages may contain text of the user's program: insert them into the DOM only with `messageToHtml` or `messageToText` (`StringTools.ts`).
 - `src/client/main/gui/ProjectExplorerOld.ts` is dead code: nothing imports it.
 - Much code was ported from the Java Online-IDE, so some names are leftovers (e.g. `Formatter` registers for language `myJava`, `spritesheetId` on `Workspace`).
 - Code comments and UI text mix German and English. Commit messages are in English.

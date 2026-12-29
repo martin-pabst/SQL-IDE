@@ -29,7 +29,7 @@ export type ColumnStructure = {
 
     typeLengths?: number[]; // for varchar(5), ...
     completeTypeSQL: string;
-    enumValues: string[];
+    enumValues: string[];   // without quotes
 
     references?: ColumnStructure;
     referencesRawData?: any[];
@@ -383,13 +383,7 @@ SELECT name, sql, tbl_name as indexed_table FROM sqlite_master WHERE type='index
                 let enumValues: string[] = [];
 
                 if (type.indexOf("Enum") >= 0) {
-                    // non-greedy, as columns added with alter table may follow on the same line
-                    let rs = `"${name}" ${type}.*? check\\("${name}" in \\((.*?)\\)\\)`;
-                    let regEx = new RegExp(rs);
-                    let match = tableSQL.match(regEx);
-                    if (match != null) {
-                        enumValues = match[1].split(", ");
-                    }
+                    enumValues = this.parseEnumValues(tableSQL, name, type);
                 }
 
                 let columnStructure: ColumnStructure = {
@@ -445,6 +439,24 @@ SELECT name, sql, tbl_name as indexed_table FROM sqlite_master WHERE type='index
 
         return this.databaseStructure;
 
+    }
+
+    /** Reads the values (without quotes) from the check constraint made by SQLTextEnumType or SQLNumberEnumType. */
+    private parseEnumValues(tableSQL: string, column: string, type: string): string[] {
+        let identifier = quoteIdentifier(column).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        // non-greedy, as columns added with alter table may follow on the same line
+        let match = tableSQL.match(new RegExp(`${identifier} ${type}.*? check\\(${identifier} in \\(`));
+        if (match == null) return [];
+
+        let values: string[] = [];
+        let regEx = /\s*(?:'((?:[^']|'')*)'|([^',()]+))\s*(,|\))/y;
+        regEx.lastIndex = match.index + match[0].length;
+        let valueMatch: RegExpExecArray;
+        while ((valueMatch = regEx.exec(tableSQL)) != null) {
+            values.push(valueMatch[1]?.replace(/''/g, "'") ?? valueMatch[2].trim());
+            if (valueMatch[3] == ")") break;
+        }
+        return values;
     }
 
     /**

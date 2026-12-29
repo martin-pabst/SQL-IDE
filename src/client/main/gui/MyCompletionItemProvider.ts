@@ -150,7 +150,7 @@ export class MyCompletionItemProvider implements monaco.languages.CompletionItem
             if (symbol.table != null) {
                 let identifier: string = symbol.table.identifier;
                 if (symbol.tableAlias != null) identifier = symbol.tableAlias;
-                if (identifier.toLowerCase() == textBeforeDot) {
+                if (identifier.toLowerCase() == textBeforeDot.toLowerCase()) {
                     for (let column of symbol.table.columns) {
                         if (column.identifier == null) continue;    // e.g. count(*) without alias in a subquery
                         completionItems.push({
@@ -231,7 +231,7 @@ export class MyCompletionItemProvider implements monaco.languages.CompletionItem
                 for (let cs of columList) {
                     let text = cs.identifier;
                     let tableName = cs.tableAlias ?? cs.column.table.identifier;    // null if subquery without alias
-                    if (withTable && tableName != null && cs.identifier == cs.column.identifier.toLowerCase()) {
+                    if (withTable && tableName != null && cs.identifier.toLowerCase() == cs.column.identifier?.toLowerCase()) {
                         text = tableName + "." + text;
                     }
                     if (completionHint.hintColumnsOfTable == null || cs.column?.table?.identifier == completionHint.hintColumnsOfTable) {

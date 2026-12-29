@@ -1,11 +1,14 @@
 import { Lexer } from "../client/compiler/lexer/Lexer.js";
 import { TokenType } from "../client/compiler/lexer/Token.js";
-import { AlterTableNode, CreateTableNode, InsertNode } from "../client/compiler/parser/AST.js";
+import { AlterTableNode, CreateTableNode, NameWithPosition } from "../client/compiler/parser/AST.js";
 import { Module } from "../client/compiler/parser/Module.js";
 import { Parser, SQLStatement } from "../client/compiler/parser/Parser.js";
 import { quoteIdentifier } from "../client/compiler/parser/SQLQuoting.js";
 import { StatementCleaner } from "../client/compiler/parser/StatementCleaner.js";
 import { MainBase } from "../client/main/MainBase.js";
+import { SymbolResolverMessages } from "../client/compiler/parser/SymbolResolverMessages.js";
+import { DatabaseMessages } from "../client/main/gui/language/DatabaseMessages.js";
+import { messageToText } from "./StringTools.js";
 import { LoadableDatabase } from "./DatabaseLoader.js";
 import { DatabaseTool } from "../client/sqljs-worker/DatabaseTools.js";
 import * as zip from "@zip.js/zip.js";
@@ -14,11 +17,33 @@ import { GUIFile } from "../client/compiler/parser/GUIFile.js";
 export class MySqlImporter {
 
     private createTableNodes: CreateTableNode[];
-    private insertNodes: InsertNode[];
     private tableModifyingNodes: AlterTableNode[];
+
+    /** Messages about parts of the file which can't be imported */
+    private problems: string[] = [];
+
+    /** false if a web page loads a predefined database: the user can't do anything about the problems */
+    private isInteractive: boolean = false;
 
     constructor(private main: MainBase) {
 
+    }
+
+    private reportStatement(sql: string, error: string) {
+        let shortened = sql.trim().replace(/\s+/g, " ");
+        if (shortened.length > 100) shortened = shortened.substring(0, 100) + "...";
+        this.problems.push(messageToText(error) + "\n" + shortened);
+    }
+
+    /** Tells the user what's missing in the imported database. */
+    private showProblems() {
+        if (this.problems.length == 0) return;
+        console.log(this.problems);
+        if (!this.isInteractive) return;
+        const maxCount = 10;
+        let list = this.problems.slice(0, maxCount).map(problem => "- " + problem);
+        if (this.problems.length > maxCount) list.push(DatabaseMessages.importMoreProblems(this.problems.length - maxCount));
+        alert(DatabaseMessages.importProblems() + "\n\n" + list.join("\n\n"));
     }
 
     async loadFromUrl(url: string): Promise<LoadableDatabase> {
@@ -36,6 +61,7 @@ export class MySqlImporter {
 
     async loadFromFile(file: globalThis.File): Promise<LoadableDatabase> {
         if (file == null) return;
+        this.isInteractive = true;
 
         if (file.name.endsWith(".zip")) {
             let text = await this.unzipFile(file);
@@ -95,31 +121,65 @@ export class MySqlImporter {
         return text;
     }
 
+    /**
+     * Prepares constructs of dumps which lexer and parser don't know. Line breaks are preserved.
+     */
+    private preprocess(text: string): string {
+        text = text.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
+
+        // Triggers and procedures are written with another delimiter: delimiter ;; ... ;; delimiter ;
+        text = text.replace(/^[ \t]*delimiter[ \t]+(?!;[ \t]*$)\S+[ \t]*$[^]*?(?:^[ \t]*delimiter[ \t]+;[ \t]*$|$(?![^]))/gim, (block) => {
+            this.problems.push(DatabaseMessages.importTriggersOmitted());
+            return block.replace(/[^\n]+/g, "");
+        });
+
+        // mysqldump: /*!50001 CREATE ALGORITHM=UNDEFINED */ /*!50013 DEFINER=... */ /*!50001 VIEW `v` AS select ... */;
+        return text.replace(/^(?:\/\*!\d{5} (?:[^*]|\*(?!\/))*\*\/\s*)+;/gm, (block) => {
+            let content = block.replace(/\/\*!\d{5} ((?:[^*]|\*(?!\/))*)\*\//g, "$1");
+            return /^\s*create\s[^]*\bview\b/i.test(content) ? content : block;
+        });
+    }
+
     private async importFromText(text: string): Promise<LoadableDatabase> {
         if (text == null) return null;
 
-        let lexer: Lexer = new Lexer();
+        this.problems = [];
+        text = this.preprocess(text);
+
+        let lexer: Lexer = new Lexer(true);
         let lexOutput = lexer.lex(text);
 
-        let parser: Parser = new Parser();
+        let parser: Parser = new Parser(true);
 
         let file = new GUIFile(this.main, "imported.sql", text);
         let m: Module = new Module(file, this.main);
         m.tokenList = lexOutput.tokens;
+        m.errors[0] = lexOutput.errors;
 
         parser.parse(m);
 
-        this.createTableNodes = m.sqlStatements.filter(st => st.ast.type == TokenType.keywordCreate).map(st => <CreateTableNode>st.ast);
-        this.insertNodes = m.sqlStatements.filter(st => st.ast.type == TokenType.keywordInsert).map(st => <InsertNode>st.ast);
-        this.tableModifyingNodes = m.sqlStatements.filter(st => st.ast.type == TokenType.keywordAlter).map(st => <AlterTableNode>st.ast);
+        for (let statement of m.sqlStatements) {
+            statement.sql = text.substring(statement.from.offset, statement.endOffset) + ";";
+            if (statement.hasErrors) this.reportStatement(statement.sql, statement.firstError);
+        }
+
+        // Statements with syntax errors would possibly do something else.
+        let statements = m.sqlStatements.filter(st => !st.hasErrors && st.ast.type != TokenType.omittedeStatement);
+
+        this.createTableNodes = statements.map(st => st.ast).filter(ast => ast.type == TokenType.keywordCreate);
+        this.tableModifyingNodes = statements.map(st => st.ast).filter(ast => ast.type == TokenType.keywordAlter);
+
+        let names = this.createTableNodes.map(node => node.identifier.toLocaleLowerCase());
 
         // The alterations are integrated into the create table statements.
-        let statements = m.sqlStatements.filter(st => st.ast.type != TokenType.keywordAlter);
-        let names = this.createTableNodes.map(node => node.identifier.toLocaleLowerCase());
+        statements = statements.filter(st => st.ast.type != TokenType.keywordAlter);
 
         for (let tmn of this.tableModifyingNodes) {
             let createTableNode = this.findCreateTableNode(tmn.tableIdentifier);
-            if (createTableNode == null) continue;
+            if (createTableNode == null) {
+                this.problems.push(SymbolResolverMessages.TableUnknown(tmn.tableIdentifier));
+                continue;
+            }
 
             for (let action of tmn.actions) {
                 switch (action.kind) {
@@ -141,8 +201,12 @@ export class MySqlImporter {
                         let name = (action.indexName?.name ?? action.columns.map(c => c.name).join("_")) + "_idx";
                         if (names.indexOf(name.toLocaleLowerCase()) >= 0) name = createTableNode.identifier + "_" + name;
                         names.push(name.toLocaleLowerCase());
-                        statements.push(this.makeCreateIndexStatement(createTableNode.identifier, name, action.unique, action.columns.map(c => c.name)));
+                        statements.push(this.makeCreateIndexStatement(createTableNode.identifier, name, action.unique, action.columns));
                         break;
+                    case "tableOption":
+                        break;
+                    default:
+                        this.problems.push(DatabaseMessages.importAlterTableOmitted(tmn.tableIdentifier, action.kind));
                 }
             }
         }
@@ -168,19 +232,19 @@ export class MySqlImporter {
         }
     }
 
-    private makeCreateIndexStatement(table: string, name: string, unique: boolean, columns: string[]): SQLStatement {
+    private makeCreateIndexStatement(table: string, name: string, unique: boolean, columns: NameWithPosition[]): SQLStatement {
         return {
-            acceptedBySQLite: true,
-            from: null, to: null, hasErrors: false,
+            from: null, to: null, hasErrors: false, hasSyntaxErrors: false, hasWarnings: false,
             ast: {
                 type: TokenType.keywordIndex,
-                columnIdentifier: columns.join(", "),
-                indexIdentifier: name,
-                tableIdentifier: table,
+                columns: columns,
+                indexIdentifier: { name: name, position: null },
+                tableIdentifier: { name: table, position: null },
                 unique: unique,
+                ifNotExists: false,
                 position: null, endPosition: null, symbolTable: null
             },
-            sql: `create ${unique ? 'unique ' : ''}index ${quoteIdentifier(name)} on ${quoteIdentifier(table)}(${columns.map(c => quoteIdentifier(c)).join(", ")});`,
+            sql: `create ${unique ? 'unique ' : ''}index ${quoteIdentifier(name)} on ${quoteIdentifier(table)}(${columns.map(c => quoteIdentifier(c.name)).join(", ")});`,
             resultTypes: []
         }
     }
@@ -199,15 +263,27 @@ export class MySqlImporter {
 
         let statementCleaner: StatementCleaner = new StatementCleaner();
 
-        let sqlStatements: string[] = statements.filter(st => st.ast.type != TokenType.omittedeStatement)
-            .map(st => statementCleaner.clean(st));
+        let sqlStatements: string[] = [];
+        for (let statement of statements) {
+            try {
+                sqlStatements.push(statementCleaner.clean(statement, false));
+            } catch (error) {
+                this.reportStatement(statement.sql, error.message);
+            }
+        }
         sqlStatements.unshift("PRAGMA foreign_keys = OFF;");
         sqlStatements.push("PRAGMA foreign_keys = ON;")
 
         let dbTool = new DatabaseTool(this.main);
 
         let promise = new Promise<LoadableDatabase>((resolve, reject) => {
-            dbTool.initializeWorker(null, sqlStatements, () => {
+            dbTool.initializeWorker(null, sqlStatements, (errors) => {
+                for (let error of errors) {
+                    let [, message, sql] = error.match(/^Error while setting up database: ([^]*?), query: ([^]*)$/) ?? [null, error, ""];
+                    this.reportStatement(sql, message);
+                }
+                this.showProblems();
+
                 dbTool.export((buffer) => {
                     resolve({
                         binDump: buffer

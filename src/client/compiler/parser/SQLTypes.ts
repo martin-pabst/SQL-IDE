@@ -1,18 +1,18 @@
+import type { ErrorLevel } from "../lexer/Lexer.js";
 import { TokenType } from "../lexer/Token.js";
 import { stringToLiteral } from "./SQLQuoting.js";
 
 type CheckFunction = (columnIdentifier: string, parameterValues: any[]) => string;
-type OutputFunction = (value: any, parameterValues: any[]) => string;
+
+/** The type check only distinguishes between these categories, e.g. all character types can be compared with each other. */
+export type TypeCategory = "text" | "integer" | "float" | "boolean" | "date" | "time" | "datetime" | "blob" | "null" | "unknown";
 
 export abstract class SQLType {
 
+    abstract readonly category: TypeCategory;
+
+    /** For keys and default values. Use getAssignmentProblem to check values. */
     abstract canCastTo(type2: SQLType): boolean;
-
-    abstract getBinaryResultType(operator: TokenType, secondType: SQLType): SQLType;
-
-    abstract getUnaryResultType(operator: TokenType): SQLType;
-
-    abstract getBinaryResult(operator: TokenType, value1: any, value2: any): any;
 
     abstract toString(): string;
 
@@ -20,44 +20,42 @@ export abstract class SQLType {
 
     abstract getSQLiteType(): string;
 
+    /** MySQL stores boolean values in columns of type tinyint(1). */
+    isBooleanLike(): boolean {
+        return this.category == "boolean";
+    }
+
+    isNumber(): boolean {
+        return this.category == "integer" || this.category == "float";
+    }
+
 }
 
 export class SQLBaseType extends SQLType {
-    // Map<tokenType, Map<SecondType, ResultType>>
-    binaryResultTypes: Map<TokenType, Map<SQLBaseType, SQLBaseType>> = new Map();
-
-    unaryOperators: TokenType[] = [];
 
     static baseTypes: SQLBaseType[] = [];
     static baseTypeMap: Map<string, SQLBaseType> = new Map();
 
-    public canCastToList: string[];
-
-    constructor(public name: string, public parameterDescriptions: string[],
-        public checkFunction: CheckFunction, public outputFunction: OutputFunction, canCastToList: string[]) {
+    constructor(public name: string, public readonly category: TypeCategory, public parameterDescriptions: string[],
+        public checkFunction: CheckFunction = () => "") {
         super();
-        this.canCastToList = canCastToList.slice(0);
-        let ownIndex = this.canCastToList.indexOf(name);
-        if(ownIndex >= 0) this.canCastToList.splice(ownIndex, 1);
     }
 
     static fromConstantType(tt: TokenType): SQLBaseType {
         switch (tt) {
             case TokenType.stringConstant:
+            case TokenType.charConstant:
                 return this.baseTypeMap.get("text");
             case TokenType.integerConstant:
                 return this.baseTypeMap.get("integer");
             case TokenType.floatingPointConstant:
                 return this.baseTypeMap.get("float");
-            case TokenType.charConstant:
-                return this.baseTypeMap.get("text");
             case TokenType.booleanConstant:
                 return this.baseTypeMap.get("boolean");
+            case TokenType.blobConstant:
+                return this.baseTypeMap.get("blob");
             case TokenType.keywordNull:
                 return this.baseTypeMap.get("null");
-        
-            default:
-                break;
         }
     }
 
@@ -73,12 +71,11 @@ export class SQLBaseType extends SQLType {
         return this.toString();
     }
 
-    static getBaseType(name: string) {
-        if(name != null && name.toLocaleLowerCase() == 'char'){
-            name = 'varchar';
-            
-        } 
-        return this.baseTypeMap.get(name.toLocaleLowerCase());
+    /** Returns undefined if there's no such type. */
+    static getBaseType(name: string): SQLBaseType | undefined {
+        if (name == null) return undefined;
+        name = name.toLowerCase();
+        return this.baseTypeMap.get(typeAliases[name] ?? name);
     }
 
     static addBaseTypes(baseTypes: SQLBaseType[]) {
@@ -86,143 +83,42 @@ export class SQLBaseType extends SQLType {
         baseTypes.forEach(t => SQLBaseType.baseTypeMap.set(t.name, t));
     }
 
-    addBinaryOperation(tokenType: TokenType | TokenType[], secondType: SQLBaseType, resultType: SQLBaseType, isCommutative: boolean = true) {
-
-        if (!Array.isArray(tokenType)) tokenType = [tokenType];
-
-        tokenType.forEach(t => {
-            let map: Map<SQLBaseType, SQLBaseType> = this.binaryResultTypes.get(t);
-            if (map == null) {
-                map = new Map();
-                this.binaryResultTypes.set(t, map);
-            }
-            map.set(secondType, resultType);
-            if (isCommutative && secondType != this) {
-                secondType.addBinaryOperation(t, this, resultType, false);
-            }
-        });
-
-    }
-
     canCastTo(type2: SQLType): boolean {
+        let from = this.category;
+        let to = type2.category;
 
-        let bt2: SQLBaseType = type2 instanceof SQLBaseType ? type2 : type2["baseType"];
+        if (from == to || from == "unknown" || to == "unknown" || from == "null") return true;
 
-        if(bt2 instanceof SQLTextEnumType) bt2 = SQLBaseType.getBaseType('text');
-        if(bt2 instanceof SQLNumberEnumType) bt2 = SQLBaseType.getBaseType('double');
-
-        return this.canCastToList.indexOf(bt2.name) >= 0 || this.name == bt2.name;
-
-    }
-
-    getBinaryResultType(operator: TokenType, secondType: SQLType): SQLType {
-
-
-        let map = this.binaryResultTypes.get(operator);
-        if (map == null) return null;
-
-        let bt2: SQLBaseType = secondType instanceof SQLBaseType ? secondType : secondType["baseType"];
-
-        if(bt2 instanceof SQLTextEnumType) bt2 = SQLBaseType.getBaseType('text');
-        if(bt2 instanceof SQLNumberEnumType) bt2 = SQLBaseType.getBaseType('double');
-
-        return map.get(bt2);
-
-    }
-
-    getUnaryResultType(operator: TokenType): SQLType {
-        if([TokenType.isNull, TokenType.isNotNull].indexOf(operator) >= 0) return booleanType;
-        if(this.unaryOperators.indexOf(operator)>= 0) return this;
-    }
-
-    getBinaryResult(operator: TokenType, value1: any, value2: any): any {
-        switch (operator) {
-            case TokenType.concatenation:
-                if (value1 != null && value2 != null) return (value1 + "") + (value2 + "");
-                return value1 != null ? value1 : value2;
-            case TokenType.plus:
-                if (value1 != null && value2 != null) return value1 + value2;
-                return value1 != null ? value1 : value2;
-            case TokenType.minus:
-                if (value1 != null && value2 != null) return value1 - value2;
-                return value1 != null ? value1 : value2;
-            case TokenType.multiplication:
-                if (value1 != null && value2 != null) return value1 * value2;
-                return value1 != null ? value1 : value2;
-            case TokenType.division:
-                if (value1 != null && value2 != null) return value1 * value2;
-                return value1 != null ? value1 : value2;
-            case TokenType.keywordAnd:
-                if (value1 != null && value2 != null) return value1 * value2;
-                return value1 != null ? value1 : value2;
-            case TokenType.keywordOr:
-                if (value1 != null && value2 != null) return Math.max(value1, value2);
-                return value1 != null ? value1 : value2;
-            case TokenType.lower:
-                if (value1 != null && value2 != null) return value1 < value2;
-                return value1 != null ? false : true;
-            case TokenType.greater:
-                if (value1 != null && value2 != null) return value1 >= value2;
-                return value1 != null ? false : true;
-            case TokenType.lowerOrEqual:
-                if (value1 != null && value2 != null) return value1 <= value2;
-                return value1 != null ? false : true;
-            case TokenType.greaterOrEqual:
-                if (value1 != null && value2 != null) return value1 >= value2;
-                return value1 != null ? false : true;
-            case TokenType.equal:
-                return value1 == value2;
-            case TokenType.notEqual:
-                return value1 != value2;
-            case TokenType.modulo:
-                return value1 % value2;
+        switch (from) {
+            case "integer":
+                return to == "float";
+            case "text":
+                return this.name == "text" && ["date", "time", "datetime", "blob"].includes(to);
+            case "boolean":
+                return to == "text" || ["decimal", "numeric"].includes(type2.getBaseTypeName());
+            default:
+                return false;
         }
     }
-
 
 }
 
 export class SQLNumberEnumType extends SQLBaseType {
-    
-    isInteger: boolean = true;
-    numericBinaryOperators: TokenType[] = [TokenType.plus, TokenType.minus, TokenType.multiplication, TokenType.division, TokenType.modulo];
-    comparisonOperators: TokenType[] = [TokenType.lower, TokenType.lowerOrEqual, TokenType.greater, TokenType.greaterOrEqual, TokenType.equal, TokenType.notEqual];
 
+    isInteger: boolean;
 
-    constructor(public values: number[]){
-        super("NumberEnum", [], 
-        (ci, pv) => `check(${ci} in (${values.join(', ')}))`,
-        (v: string, pv) => v,
-        ["decimal", "integer", "double", "float"]
-        )
+    constructor(public values: number[]) {
+        super("NumberEnum", values.every(v => Number.isInteger(v)) ? "integer" : "float", [],
+            (ci, pv) => `check(${ci} in (${values.join(', ')}))`);
 
-        for(let v of values){
-            if(Math.abs(Math.round(v) - v) > 0.00000001) this.isInteger = false;
-        }
-
+        this.isInteger = this.category == "integer";
         this.name = this.isInteger ? "integerEnum" : "floatEnum";
     }
-    
-    getBinaryResultType(operator: TokenType, secondType: SQLType): SQLType {
-        if(this.numericBinaryOperators.indexOf(operator) >= 0){
-            return this.isInteger ? SQLBaseType.getBaseType('integer') : SQLBaseType.getBaseType('double');
-        } else {
-            return SQLBaseType.getBaseType('boolean');
-        }
-    }
-    
-    getUnaryResultType(operator: TokenType): SQLType {
-        return null;
-    }
-    
-    getBinaryResult(operator: TokenType, value1: any, value2: any) {
-        return value1 + value2;
-    }
-    
+
     toString(): string {
-        return "enum (" + this.values.join(", ") + ")";
+        return this.values.length == 0 ? "enum" : "enum (" + this.values.join(", ") + ")";
     }
-    
+
     getBaseTypeName(): string {
         return "enum";
     }
@@ -235,37 +131,43 @@ export class SQLNumberEnumType extends SQLBaseType {
 
 
 export class SQLTextEnumType extends SQLBaseType {
-    
-    constructor(public values: string[]){
-        super("textEnum", [], 
-        (ci, pv) => `check(${ci} in (${values.map(v => stringToLiteral(v)).join(', ')}))`,
-        (v: string, pv) => v,
-        ["text", "varchar", "char"]
-        )
+
+    /** @param values without quotes */
+    constructor(public values: string[]) {
+        super("textEnum", "text", [], (ci, pv) => `check(${ci} in (${values.map(v => stringToLiteral(v)).join(', ')}))`)
     }
-    
-    getBinaryResultType(operator: TokenType, secondType: SQLType): SQLType {
-        return operator == TokenType.concatenation ? SQLBaseType.getBaseType('text') : null;
+
+    canCastTo(type2: SQLType): boolean {
+        return type2.category == "text" || type2.category == "unknown";
     }
-    
-    getUnaryResultType(operator: TokenType): SQLType {
-        return null;
-    }
-    
-    getBinaryResult(operator: TokenType, value1: any, value2: any) {
-        return value1 + value2;
-    }
-    
+
     toString(): string {
-        return "enum (" + this.values.join(", ") + ")";
+        // values are unknown if it's the type of a view's column
+        return this.values.length == 0 ? "enum" : "enum (" + this.values.map(v => stringToLiteral(v)).join(", ") + ")";
     }
-    
+
     getBaseTypeName(): string {
         return "enum";
     }
 
     getSQLiteType(): string {
         return "textEnum";
+    }
+
+}
+
+/**
+ * SQLite doesn't store types for computed columns of views, and columns of imported databases may have no type or one which
+ * isn't known here. Such a type is compatible with all others.
+ */
+export class SQLUnknownType extends SQLBaseType {
+
+    constructor(name: string = "") {
+        super(name, "unknown", []);
+    }
+
+    getBaseTypeName(): string {
+        return "unknown";
     }
 
 }
@@ -281,13 +183,11 @@ export function defaultValueFits(constantType: SQLBaseType, value: string, colum
     if (baseType instanceof SQLNumberEnumType) return baseType.values.indexOf(Number(value)) >= 0;
 
     // as in MySQL boolean values are the numbers 0 and 1
-    if (baseType.name == "boolean" && constantType.name == "integer") return value == "0" || value == "1";
-    if (constantType.name == "boolean" && numberTypes.indexOf(baseType.name) >= 0) return true;
+    if (baseType.category == "boolean" && constantType.category == "integer") return value == "0" || value == "1";
+    if (constantType.category == "boolean" && baseType.isNumber()) return true;
 
     return constantType.canCastTo(baseType);
 }
-
-let tens: number[] = [1, 10, 100, 1000, 100000, 100000, 1000000, 10000000, 100000000, 1000000000];
 
 export class SQLDerivedType extends SQLType {
 
@@ -297,6 +197,14 @@ export class SQLDerivedType extends SQLType {
         super();
         let parameters = parameterValues.join(", ");
         this.name = baseType.name + "(" + parameters + ")";
+    }
+
+    get category(): TypeCategory {
+        return this.baseType.category;
+    }
+
+    isBooleanLike(): boolean {
+        return super.isBooleanLike() || this.name == "tinyint(1)";
     }
 
     toString(): string {
@@ -311,175 +219,158 @@ export class SQLDerivedType extends SQLType {
         return this.baseType.getSQLiteType();
     }
 
-
     canCastTo(type2: SQLType): boolean {
-
-        let bt2: SQLBaseType = type2 instanceof SQLBaseType ? type2 : type2["baseType"];
-
-        return this.baseType.canCastToList.indexOf(bt2.name) >= 0 || this.baseType.name == bt2.name;
-
+        return this.baseType.canCastTo(type2);
     }
 
-    getBinaryResultType(operator: TokenType, secondType: SQLType): SQLType {
+}
 
+let checkLength: CheckFunction = (ci, pv) => `check(length(${ci}) <= ${Math.max(pv[0], 1)})`;
+let checkInteger: CheckFunction = (ci, pv) => `check(round(${ci}) = ${ci})`;
+let checkDateTime: CheckFunction = (ci, pv) => `check(isDateTime(${ci}))`;
 
-        let map = this.baseType.binaryResultTypes.get(operator);
-        if (map == null) return null;
+let precisionAndScale = ["Gesamtzahl der Stellen", "Nachkommastellen"];
+let secondsPrecision = ["Nachkommastellen der Sekunden"];
 
-        let bt2: SQLBaseType = secondType instanceof SQLBaseType ? secondType : secondType["baseType"];
+SQLBaseType.addBaseTypes([
+    new SQLBaseType("varchar", "text", ["Maximale Länge"], checkLength),
+    new SQLBaseType("char", "text", ["Maximale Länge"], checkLength),
+    ...["text", "tinytext", "mediumtext", "longtext"].map(name => new SQLBaseType(name, "text", ["Maximale Länge"])),
 
-        let returnBaseType = map.get(bt2);
+    new SQLBaseType("time", "time", secondsPrecision, (ci, pv) => `check(isTime(${ci}))`),
+    new SQLBaseType("date", "date", [], (ci, pv) => `check(isDate(${ci}))`),
+    new SQLBaseType("datetime", "datetime", secondsPrecision, checkDateTime),
+    new SQLBaseType("timestamp", "datetime", secondsPrecision, checkDateTime),
 
-        if (this.baseType == bt2 && this.baseType == returnBaseType && secondType instanceof SQLDerivedType) {
-            if (this.baseType.name == "varchar" || operator == TokenType.concatenation) {
-                return new SQLDerivedType(this.baseType, [this.parameterValues[0] + secondType.parameterValues[0]]);
-            }
-            if (this.baseType.name == "decimal") {
-                return new SQLDerivedType(this.baseType, [Math.max(this.parameterValues[0], secondType.parameterValues[0]), Math.max(this.parameterValues[1], secondType.parameterValues[1])]);
-            }
+    new SQLBaseType("boolean", "boolean", [], (ci, pv) => `check(${ci} == 0 or ${ci} == 1)`),
+    new SQLBaseType("null", "null", []),
+
+    ...["decimal", "numeric", "double", "real", "float"].map(name => new SQLBaseType(name, "float", precisionAndScale)),
+    ...["int", "integer", "tinyint", "smallint", "mediumint", "bigint"]
+        .map(name => new SQLBaseType(name, "integer", ["Maximale Anzahl der Stellen"], checkInteger)),
+
+    new SQLBaseType("blob", "blob", ["Maximale Länge"])
+]);
+
+/** Other names of the data types above, most of them are used by MySQL. */
+const typeAliases: { [alias: string]: string } = {
+    "char": "varchar", "character": "varchar", "nchar": "varchar", "nvarchar": "varchar", "varchar2": "varchar",
+    "clob": "text", "json": "text", "jsonb": "text", "uuid": "text", "xml": "text",
+    "tinyblob": "blob", "mediumblob": "blob", "longblob": "blob", "binary": "blob", "varbinary": "blob", "bytea": "blob",
+    "bool": "boolean",
+    "dec": "decimal", "fixed": "decimal", "number": "numeric", "num": "numeric", "float4": "float", "float8": "double",
+    "int1": "tinyint", "int2": "smallint", "int3": "mediumint", "middleint": "mediumint", "int4": "int", "int8": "bigint", "year": "int"
+}
+
+const arithmeticOperators: TokenType[] = [TokenType.plus, TokenType.minus, TokenType.multiplication, TokenType.division, TokenType.modulo];
+
+/**
+ * Result of an operator or method. Although standard SQL doesn't allow it, SQLite is able to calculate with operands of most types,
+ * so a type mismatch is only a warning. The exception are comparisons between texts and numbers: they are a common mistake
+ * and SQLite returns surprising results.
+ */
+export type OperationResult = {
+    type: SQLType,
+    problem?: ErrorLevel
+}
+
+function type(name: string): SQLBaseType {
+    return SQLBaseType.baseTypeMap.get(name);
+}
+
+export function getComparisonProblem(left: SQLType, right: SQLType): ErrorLevel | undefined {
+    let c1 = left.category;
+    let c2 = right.category;
+
+    if (c1 == c2 || [c1, c2].some(c => c == "null" || c == "unknown")) return undefined;
+    if (left.isNumber() && right.isNumber()) return undefined;
+    if (left.isBooleanLike() && right.isBooleanLike()) return undefined;
+
+    // dates are written as string constants
+    let isTemporal = (c: TypeCategory) => ["date", "time", "datetime"].includes(c);
+    if (c1 == "text" && isTemporal(c2) || c2 == "text" && isTemporal(c1)) return undefined;
+    if ([c1, c2].every(c => c == "date" || c == "datetime")) return undefined;
+
+    if (c1 == "text" && right.isNumber() || c2 == "text" && left.isNumber()) return "error";
+    return "warning";
+}
+
+/** For and, or, not, where, having, ... */
+export function getConditionProblem(condition: SQLType): ErrorLevel | undefined {
+    return condition.isBooleanLike() || condition.category == "null" || condition.category == "unknown" ? undefined : "warning";
+}
+
+export function getBinaryResult(operator: TokenType, left: SQLType, right: SQLType): OperationResult {
+    let isUnknown = (t: SQLType) => t.category == "null" || t.category == "unknown";
+
+    if (arithmeticOperators.includes(operator)) {
+        let problem: ErrorLevel | undefined = [left, right].every(t => t.isNumber() || isUnknown(t)) ? undefined : "warning";
+        return { type: getArithmeticType(left, right), problem: problem };
+    }
+
+    switch (operator) {
+        case TokenType.concatenation:
+            return { type: type("text") };
+        case TokenType.keywordAnd:
+        case TokenType.keywordOr:
+            return { type: type("boolean"), problem: getConditionProblem(left) ?? getConditionProblem(right) };
+        case TokenType.keywordLike:
+        case TokenType.keywordNotLike: {
+            let isText = (t: SQLType) => t.category == "text" || isUnknown(t);
+            let problem: ErrorLevel | undefined = isText(left) && isText(right) ? undefined
+                : left.isNumber() || right.isNumber() ? "error" : "warning";
+            return { type: type("boolean"), problem: problem };
         }
-
-        return map.get(bt2);
-
+        default:
+            return { type: type("boolean"), problem: getComparisonProblem(left, right) };
     }
+}
 
-    getUnaryResultType(operator: TokenType): SQLType {
-        return this.baseType.getUnaryResultType(operator);
-    }
+function getArithmeticType(left: SQLType, right: SQLType): SQLType {
+    let numbers = [left, right].filter(t => t.isNumber());
+    if (numbers.length == 0) return type(left.category == "unknown" || right.category == "unknown" ? "double" : "integer");
 
-    getBinaryResult(operator: TokenType, value1: any, value2: any): any {
-        let result = this.baseType.getBinaryResult(operator, value1, value2);
-        if (this.name = "varchar") return result == null ? null : ("" + result).substr(0, this.parameterValues[0]);
-        if (this.name == "decimal") {
-            if (result == null) return null;
-            return Math.round(result * tens[this.parameterValues[1]]) / tens[this.parameterValues[1]];
+    let floats = numbers.filter(t => t.category == "float");
+    if (floats.length == 0) return type(numbers.some(t => t.getBaseTypeName() == "bigint") ? "bigint" : "integer");
+    if (floats.some(t => t.getBaseTypeName() != "decimal" && t.getBaseTypeName() != "numeric")) return type("double");
+    return floats[0];
+}
+
+export function getUnaryResult(operator: TokenType, operand: SQLType): OperationResult {
+    let isUnknown = operand.category == "null" || operand.category == "unknown";
+    switch (operator) {
+        case TokenType.isNull:
+        case TokenType.isNotNull:
+            return { type: type("boolean") };
+        case TokenType.keywordNot:
+            return { type: type("boolean"), problem: getConditionProblem(operand) };
+        default: {  // + and -
+            let isValid = operand.isNumber() || isUnknown;
+            return { type: isValid ? operand : type("integer"), problem: isValid ? undefined : "warning" };
         }
-
-        return result;
     }
 }
 
-let textTypes = ["varchar", "char", "text" ,"tinytext", "mediumtext", "longtext"];
-
-var varcharType = new SQLBaseType("varchar", ["Maximale Länge"], (ci, pv) => `check(length(${ci}) <= ${Math.max(pv[0], 1)})`,
-    (v: string, pv) => v.substring(0, Math.max(pv[0], 1)), textTypes);
-    
-var charType = new SQLBaseType("char", ["Maximale Länge"], (ci, pv) => `check(length(${ci}) <= ${Math.max(pv[0], 1)})`,
-    (v: string, pv) => v.substring(0, Math.max(pv[0], 1)), textTypes);
-
-var textType = new SQLBaseType("text", ["Maximale Länge"], (ci, pv) => "", (v: string, pv) => v, textTypes.concat(["time", "date", "datetime", "timestamp"]));
-var tinyTextType = new SQLBaseType("tinyText", [], (ci, pv) => "", (v: string, pv) => v, textTypes);
-var mediumTextType = new SQLBaseType("mediumText", [], (ci, pv) => "", (v: string, pv) => v, textTypes);
-var longTextType = new SQLBaseType("longText", [], (ci, pv) => "", (v: string, pv) => v, textTypes);
-
-let floatTypes = ["decimal", "numeric", "double", "real", "float", "floatEnum"];
-
-var decimalType = new SQLBaseType("decimal", ["Gesamtzahl der Stellen", "Nachkommastellen"], (ci, pv) => "",
-    (v: number, pv) => { let vk = Math.trunc(v); let nk = v - vk; return "" + vk + (pv[1] > 0 ? "." + Math.round(nk * tens[pv[1]]) : "") },
-    floatTypes);
-var numericType = new SQLBaseType("numeric", ["Gesamtzahl der Stellen", "Nachkommastellen"], (ci, pv) => "", (v: number, pv) => "" + v, floatTypes);
-var doubleType = new SQLBaseType("double", ["Gesamtzahl der Stellen", "Nachkommastellen"], (ci, pv) => "", (v: number, pv) => "" + v, floatTypes);
-var realType = new SQLBaseType("real", [], (ci, pv) => "", (v: number, pv) => "" + v, floatTypes);
-var floatType = new SQLBaseType("float", [], (ci, pv) => "", (v: number, pv) => "" + v, floatTypes);
-
-let inttypes = ["int", "integer", "tinyint", "smallint", "mediumint", "bigint", "integerEnum"];
-let numberTypes = inttypes.concat(floatTypes);
-
-var intType = new SQLBaseType("int", ["Maximale Anzahl der Stellen"], (ci, pv) => `check(round(${ci}) = ${ci})`, (v: number, pv) => "" + Math.round(v), numberTypes);
-var integerType = new SQLBaseType("integer", ["Maximale Anzahl der Stellen"], (ci, pv) => `check(round(${ci}) = ${ci})`, (v: number, pv) => "" + Math.round(v), numberTypes);
-var tinyIntType = new SQLBaseType("tinyint", ["Maximale Anzahl der Stellen"], (ci, pv) => `check(round(${ci}) = ${ci})`, (v: number, pv) => "" + Math.round(v), numberTypes);
-var smallIntType = new SQLBaseType("smallint", ["Maximale Anzahl der Stellen"], (ci, pv) => `check(round(${ci}) = ${ci})`, (v: number, pv) => "" + Math.round(v), numberTypes);
-var mediumIntType = new SQLBaseType("mediumint", ["Maximale Anzahl der Stellen"], (ci, pv) => `check(round(${ci}) = ${ci})`, (v: number, pv) => "" + Math.round(v), numberTypes);
-var bigIntType = new SQLBaseType("bigint", ["Maximale Anzahl der Stellen"], (ci, pv) => `check(round(${ci}) = ${ci})`, (v: number, pv) => "" + Math.round(v), numberTypes);
-
-var timeType = new SQLBaseType("time", [], (ci, pv) => `check(isTime(${ci}))`, (v: string, pv) => v, []);
-var dateType = new SQLBaseType("date", [], (ci, pv) => `check(isDate(${ci}))`, (v: string, pv) => v, []);
-var dateTimeType = new SQLBaseType("datetime", [], (ci, pv) => `check(isDateTime(${ci}))`, (v: string, pv) => v, ["timestamp"]);
-var timestampType = new SQLBaseType("timestamp", [], (ci, pv) => `check(isDateTime(${ci}))`, (v: string, pv) => v, ["datetime"]);
-
-
-var booleanType = new SQLBaseType("boolean", [], (ci, pv) => `check(${ci} == 0 or ${ci} == 1)`, (v, pv) => v == 1 ? "true" : "false",
-    ["varchar", "text", "decimal", "numeric"]);
-
-var nullType = new SQLBaseType("null", [], (ci, pv) => "", (v, pv) => v,
-    []);
-
-let numericTypes = [decimalType, numericType, doubleType, realType, floatType, intType, integerType, tinyIntType, smallIntType, mediumIntType, bigIntType];
-
-let baseTypes = [varcharType, charType, textType, tinyTextType, mediumTextType, longTextType,
-    timeType, dateType, dateTimeType, timestampType, booleanType, nullType].concat(numericTypes);
-
-let timeTypes = [timeType, dateType, dateTimeType, timestampType];
-
-SQLBaseType.addBaseTypes(baseTypes);
-
-varcharType.addBinaryOperation(TokenType.concatenation, varcharType, varcharType);
-varcharType.addBinaryOperation(TokenType.concatenation, charType, varcharType);
-varcharType.addBinaryOperation(TokenType.concatenation, textType, textType);
-varcharType.addBinaryOperation(TokenType.concatenation, floatType, textType);
-varcharType.addBinaryOperation(TokenType.concatenation, intType, textType);
-
-
-textType.addBinaryOperation(TokenType.concatenation, textType, textType);
-textType.addBinaryOperation(TokenType.concatenation, floatType, textType);
-textType.addBinaryOperation(TokenType.concatenation, intType, textType);
-
-varcharType.addBinaryOperation(TokenType.keywordLike, varcharType, booleanType);
-varcharType.addBinaryOperation(TokenType.keywordLike, textType, booleanType);
-textType.addBinaryOperation(TokenType.keywordLike, textType, booleanType);
-
-varcharType.addBinaryOperation(TokenType.keywordNotLike, varcharType, booleanType);
-varcharType.addBinaryOperation(TokenType.keywordNotLike, textType, booleanType);
-textType.addBinaryOperation(TokenType.keywordNotLike, textType, booleanType);
-
-charType.addBinaryOperation(TokenType.concatenation, charType, charType);
-charType.addBinaryOperation(TokenType.concatenation, varcharType, charType);
-charType.addBinaryOperation(TokenType.concatenation, textType, textType);
-textType.addBinaryOperation(TokenType.concatenation, textType, textType);
-charType.addBinaryOperation(TokenType.keywordLike, charType, booleanType);
-charType.addBinaryOperation(TokenType.keywordLike, textType, booleanType);
-textType.addBinaryOperation(TokenType.keywordLike, textType, booleanType);
-
-charType.addBinaryOperation(TokenType.keywordNotLike, charType, booleanType);
-charType.addBinaryOperation(TokenType.keywordNotLike, textType, booleanType);
-textType.addBinaryOperation(TokenType.keywordNotLike, textType, booleanType);
-
-booleanType.addBinaryOperation(TokenType.equal, booleanType, booleanType);
-
-let numericBinaryOperators: TokenType[] = [TokenType.plus, TokenType.minus, TokenType.multiplication, TokenType.division, TokenType.modulo];
-let comparisonOperators: TokenType[] = [TokenType.lower, TokenType.lowerOrEqual, TokenType.greater, TokenType.greaterOrEqual, TokenType.equal, TokenType.notEqual];
-
-for (let i = 0; i < numericTypes.length; i++) {
-    for (let j = i; j < numericTypes.length; j++) {
-        numericTypes[i].addBinaryOperation(numericBinaryOperators, numericTypes[j], numericTypes[j]);
-        numericTypes[i].addBinaryOperation(comparisonOperators, numericTypes[j], booleanType);
-    }
-    numericTypes[i].addBinaryOperation(TokenType.concatenation, varcharType, textType);
-    numericTypes[i].addBinaryOperation(TokenType.concatenation, textType, textType);
-    numericTypes[i].unaryOperators = [TokenType.minus];
+/** Is it possible to store a value of the given type in a column? Constants need additional checks. */
+export function getAssignmentProblem(valueType: SQLType, columnType: SQLType): ErrorLevel | undefined {
+    if (columnType.category == "blob" && valueType.category == "text") return undefined;
+    if (valueType.category == "float" && columnType.category == "integer") return "warning";
+    // the check constraints of the types would reject the value
+    let isDate = (c: TypeCategory) => c == "date" || c == "datetime";
+    if (valueType.category != columnType.category && isDate(valueType.category) && isDate(columnType.category)) return "error";
+    return getComparisonProblem(valueType, columnType);
 }
 
-decimalType.addBinaryOperation(numericBinaryOperators, decimalType, decimalType);
+/** Common type of several values, e.g. the branches of case. Returns the first types which don't match. */
+export function getCommonType(types: SQLType[]): { type: SQLType, mismatch?: SQLType[] } {
+    let known = types.filter(t => t != null && t.category != "null");
+    if (known.length == 0) return { type: types.length > 0 && types.every(t => t != null) ? type("null") : null };
 
-let characterTypes = [varcharType, textType];
-for (let i = 0; i < characterTypes.length; i++) {
-    for (let j = i; j < characterTypes.length; j++) {
-        characterTypes[i].addBinaryOperation(TokenType.concatenation, characterTypes[j], characterTypes[j]);
-        characterTypes[i].addBinaryOperation(comparisonOperators, characterTypes[j], booleanType);
+    let common = known[0];
+    for (let t of known.slice(1)) {
+        if (getComparisonProblem(common, t) != null) return { type: common, mismatch: [common, t] };
+        if (common.category == "unknown" || common.isNumber() && t.category == "float" && common.category == "integer") common = t;
+        if (common.category == "text" && common.toString() != t.toString()) common = t.category == "text" ? type("text") : t;
     }
+    return { type: common };
 }
-
-for(let i = 0; i < timeTypes.length; i++){
-    timeTypes[i].addBinaryOperation(comparisonOperators, timeTypes[i], booleanType);
-    for(let j = 0; j < characterTypes.length; j++){
-        timeTypes[i].addBinaryOperation(comparisonOperators, characterTypes[j], booleanType);
-        characterTypes[j].addBinaryOperation(comparisonOperators, timeTypes[i], booleanType);
-    }
-}
-
-let booleanOperations = [TokenType.keywordAnd, TokenType.keywordOr];
-booleanType.addBinaryOperation(booleanOperations, booleanType, booleanType);
-
-booleanType.unaryOperators = [TokenType.keywordNot];
-
-baseTypes.forEach(bt => bt.unaryOperators = bt.unaryOperators.concat([TokenType.isNull, TokenType.isNotNull]));

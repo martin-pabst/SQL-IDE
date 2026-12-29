@@ -69,6 +69,28 @@ export class DatabaseMessages {
         "fr": "La base de données a renvoyé une table de résultats vide."
     });
 
+    // ---------------------------------------------------------------- MySqlImporter
+    static importProblems = () => lm({
+        "de": "Einige Teile der Datei konnten nicht übernommen werden:",
+        "en": "Some parts of the file couldn't be imported:",
+        "fr": "Certaines parties du fichier n'ont pas pu être importées :"
+    });
+    static importMoreProblems = (count: number) => lm({
+        "de": `... und ${count} weitere (siehe Konsole des Browsers)`,
+        "en": `... and ${count} more (see the browser's console)`,
+        "fr": `... et ${count} autres (voir la console du navigateur)`
+    });
+    static importTriggersOmitted = () => lm({
+        "de": "Trigger, Prozeduren und Funktionen werden nicht unterstützt.",
+        "en": "Triggers, procedures and functions are not supported.",
+        "fr": "Les déclencheurs, procédures et fonctions ne sont pas pris en charge."
+    });
+    static importAlterTableOmitted = (table: string, action: string) => lm({
+        "de": `alter table ${table}: Die Änderung ${action} wurde nicht übernommen.`,
+        "en": `alter table ${table}: The change ${action} wasn't imported.`,
+        "fr": `alter table ${table} : la modification ${action} n'a pas été importée.`
+    });
+
     // ---------------------------------------------------------------- DatabaseExplorer
     /** @param size with html entity &nbsp; */
     static recordCount = (size: number) => lm({

@@ -62,7 +62,7 @@ export class WorkerSim {
                         this.db = createDb(this.SQL, undefined);
                     }
                     if (!data["sql"]) {
-                        throw "exec: Missing query string";
+                        throw new Error("exec: Missing query string");
                     }
                     //@ts-ignore
                     return this.postMessageToClient({

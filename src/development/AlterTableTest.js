@@ -40,7 +40,7 @@ const { Parser } = await load('compiler/parser/Parser.ts');
 const { Module } = await load('compiler/parser/Module.ts');
 const { SymbolResolver } = await load('compiler/parser/SymbolResolver.ts');
 const { StatementCleaner } = await load('compiler/parser/StatementCleaner.ts');
-const { quoteReservedIdentifiers } = await load('compiler/parser/SQLQuoting.ts');
+const { translateQuery } = await load('compiler/parser/StatementTranslator.ts');
 const { AlterTableTranslator, translateAlterTableError } = await load('compiler/parser/AlterTableTranslator.ts');
 const { DatabaseTool } = await load('sqljs-worker/DatabaseTools.ts');
 const { executeSQL, getOriginalStatement } = await load('sqljs-worker/AtomicScript.ts');
@@ -100,7 +100,7 @@ class TestDatabase {
             statement.sql = sql.substring(offset(statement.from), offset(statement.to));
             try {
                 if (statement.ast.type == TokenType.keywordSelect) {
-                    this.result = this.db.exec(quoteReservedIdentifiers(statement.sql))[0]?.values ?? [];
+                    this.result = this.db.exec(translateQuery(statement))[0]?.values ?? [];
                 } else {
                     let cleaned = statement.ast.type == TokenType.keywordAlter
                         ? await new AlterTableTranslator(this.databaseTool).translate(statement.ast, statement.sql)
@@ -414,8 +414,10 @@ await fails("alter table klasse2 drop column n;", "Fremdschlüssel der Tabelle c
     }
     let warning = await warnings("create table c(a int, b varchar(5), foreign key (a, b) references p(x, y));");
     check("reference to combined primary key", warning == "", warning);
-    warning = await warnings("create table c(a int, b varchar(5), d int, foreign key (b, d) references p(y, z));");
-    check("reference to unique columns", warning.includes("p(y, z) sind zusammen nicht der Primärschlüssel"), warning);
+    let database = await makeDatabase([parent]);
+    await database.run("create table c(a int, b varchar(5), d int, foreign key (b, d) references p(y, z));");
+    check("reference to unique columns", database.lastWarnings.length == 0
+        && database.lastInfos.join("|").includes("p(y, z) sind zusammen nicht der Primärschlüssel"), database.lastInfos.join("|"));
     warning = await warnings("create table c(a int, b int, primary key (a), foreign key (b) references c(a));");
     check("reference to primary key of the same table", warning == "", warning);
 }

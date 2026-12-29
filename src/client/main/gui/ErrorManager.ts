@@ -8,6 +8,7 @@ import * as monaco from 'monaco-editor'
 import type { GUIFile } from "../../compiler/parser/GUIFile.js";
 import { Tab, type TabManager } from "../../../tools/TabManager.js";
 import '/assets/css/errortab.css'
+import { messageToHtml, messageToText } from "../../../tools/StringTools.js";
 import { GuiMessages } from "./language/GuiMessages.js";
 
 
@@ -106,9 +107,9 @@ export class ErrorManager {
                 markers.push({
                     startLineNumber: error.position.line,
                     startColumn: error.position.column,
-                    endLineNumber: error.position.line,
-                    endColumn: error.position.column + error.position.length,
-                    message: error.text,
+                    endLineNumber: error.position.endLine ?? error.position.line,
+                    endColumn: error.position.endColumn ?? error.position.column + error.position.length,
+                    message: messageToText(error.text),
                     severity: severity,
                     //@ts-ignore
                     relatedInformation: error.quickFix
@@ -188,7 +189,7 @@ export class ErrorManager {
             case "warning": category = `<span class="jo_warning_category">${GuiMessages.Warning()} </span>`; break;
             case "info": category = `<span class="jo_info_category">${GuiMessages.Info()} </span>`; break;
         }
-        let $message = jQuery('<div class="jo_error-text">' + category + error.text + "</div>");
+        let $message = jQuery('<div class="jo_error-text">' + category + messageToHtml(error.text) + "</div>");
 
         $div.append($lineColumn).append($message);
 

@@ -1,6 +1,7 @@
 import { Column } from "../../compiler/parser/SQLTable.js";
 import { SQLDerivedType, SQLNumberEnumType, SQLTextEnumType, SQLType } from "../../compiler/parser/SQLTypes.js";
 import { stringToLiteral } from "../../compiler/parser/SQLQuoting.js";
+import { parseDate, parseDateTime, parseTime } from "../../../tools/StringTools.js";
 import { TableEditorMessages } from "./language/TableEditorMessages.js";
 
 /**
@@ -40,8 +41,7 @@ function isBooleanType(type: SQLType): boolean {
 
 function getEnumValues(column: Column): string[] {
     if (column.type instanceof SQLTextEnumType) {
-        // values are SQL literals
-        return column.type.values.map(v => v.replace(/^'(.*)'$/, "$1").replace(/''/g, "'"));
+        return column.type.values;
     }
     if (column.type instanceof SQLNumberEnumType) {
         return column.type.values.filter(v => !isNaN(v)).map(v => "" + v);
@@ -137,11 +137,9 @@ export function textToValue(text: string, column: Column): ConversionResult {
         }
 
         case "datetime": {
-            let match = text.match(/^([^\sT]+)(?:(?:\s+|T)(\S+))?$/);
-            let date = match ? parseDate(match[1]) : null;
-            let time = match ? parseTime(match[2] ?? "00:00:00") : null;
-            if (!date || !time) return { error: TableEditorMessages.DateTimeExpected() };
-            return { value: date + " " + time, literal: stringToLiteral(date + " " + time) };
+            let dateTime = parseDateTime(text);
+            if (!dateTime) return { error: TableEditorMessages.DateTimeExpected() };
+            return { value: dateTime, literal: stringToLiteral(dateTime) };
         }
 
         default: {
@@ -162,41 +160,4 @@ function getMaxLength(column: Column): number | null {
         return Math.max(type.parameterValues[0], 1);
     }
     return null;
-}
-
-/**
- * Accepts YYYY-MM-DD, YYYY/MM/DD and the German notation DD.MM.YYYY.
- * @returns YYYY-MM-DD or null if text is not a valid date
- */
-export function parseDate(text: string): string | null {
-    let year: string, month: string, day: string;
-
-    let match = text.match(/^(\d{4})([-\/])(\d{1,2})\2(\d{1,2})$/);
-    if (match) {
-        [, year, , month, day] = match;
-    } else {
-        match = text.match(/^(\d{1,2})\.\s*(\d{1,2})\.\s*(\d{4})$/);
-        if (!match) return null;
-        [, day, month, year] = match;
-    }
-
-    let y = Number(year), m = Number(month), d = Number(day);
-    if (m < 1 || m > 12) return null;
-
-    let isLeapYear = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
-    let daysInMonth = [31, isLeapYear ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][m - 1];
-    if (d < 1 || d > daysInMonth) return null;
-
-    return `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`;
-}
-
-/**
- * Accepts h:mm and h:mm:ss
- * @returns hh:mm:ss or null if text is not a valid time
- */
-export function parseTime(text: string): string | null {
-    let match = text.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
-    if (!match) return null;
-    if (Number(match[1]) > 23 || Number(match[2]) > 59 || Number(match[3] ?? 0) > 59) return null;
-    return `${match[1].padStart(2, "0")}:${match[2]}:${match[3] ?? "00"}`;
 }

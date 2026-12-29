@@ -1,13 +1,21 @@
-import { DatabaseStructure } from "../../sqljs-worker/DatabaseTools.js";
 import { TextPosition } from "../lexer/Token.js";
+import type { TermNode } from "./AST.js";
 import { Table, Column } from "./SQLTable.js";
+
+/** Table of a from clause. The same table may occur several times in it, so it can't be identified by the table itself. */
+export type FromTable = {
+    name?: string,      // name or alias, undefined for a subquery without alias
+    table: Table
+}
 
 export type Symbol = {
     identifier: string;
     table?: Table;
     column?: Column;
     tableAlias?: string;
+    source?: FromTable;
     isColumnAlias?: boolean;    // select <term> as <identifier>
+    aliasTerm?: TermNode;
     posOfDefinition: TextPosition;
     referencedOnPositions: TextPosition[];
 }
@@ -21,6 +29,9 @@ export class SymbolTable {
 
     /** true for a select statement without (complete) from clause: its columns may belong to any table */
     fromIsMissing: boolean = false;
+
+    /** true while terms are resolved which can't access these symbols */
+    isHidden: boolean = false;
 
     private symbols: Map<string, Symbol[]> = new Map();
     symbolList: Symbol[] = [];
@@ -36,16 +47,6 @@ export class SymbolTable {
         if (this.parent != null) {
             this.parent.childSymbolTables.push(this);
         }
-    }
-
-    extractDatabaseStructure(databaseStructure: DatabaseStructure) {
-        for (let table of Table.fromTableStructureList(databaseStructure?.tables)) {
-
-            this.storeTableSymbols(table);
-
-        }
-
-
     }
 
     storeTableSymbols(table: Table){
@@ -131,7 +132,7 @@ export class SymbolTable {
         let symbolTable: SymbolTable = this;
         while(symbolTable != null){
 
-            let symbols = symbolTable.symbols.get(identifier.toLowerCase());
+            let symbols = symbolTable.isHidden ? null : symbolTable.symbols.get(identifier.toLowerCase());
             if(symbols != null){
                 symbols = symbols.filter(s => s.table != null);
                 if(symbols.length > 0){
@@ -151,7 +152,7 @@ export class SymbolTable {
         let symbolTable: SymbolTable = this;
         while(symbolTable != null){
 
-            let symbols = symbolTable.symbols.get(identifier.toLowerCase());
+            let symbols = symbolTable.isHidden ? null : symbolTable.symbols.get(identifier.toLowerCase());
             if(symbols != null){
                 symbols = symbols.filter(s => s.column != null);
                 // columns of tables take precedence over aliases with the same name
@@ -168,9 +169,14 @@ export class SymbolTable {
 
     }
 
+    /** Is there a table whose columns are unknown? */
+    containsIncompleteTable(): boolean {
+        return !this.isHidden && this.symbolList.some(s => s.table?.isIncomplete) || (this.parent?.containsIncompleteTable() ?? false);
+    }
+
     /** Is this the symbol table of a select statement without from clause or is it inside of such a statement? */
     isInsideSelectWithoutFrom(): boolean {
-        return this.fromIsMissing || (this.parent?.isInsideSelectWithoutFrom() ?? false);
+        return this.fromIsMissing && !this.isHidden || (this.parent?.isInsideSelectWithoutFrom() ?? false);
     }
 
 }

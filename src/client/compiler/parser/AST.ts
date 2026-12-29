@@ -1,17 +1,17 @@
-import { TokenType, TextPosition, Token } from "../lexer/Token.js";
-import { SymbolTable } from "./SymbolTable.js";
+import { TokenType, TextPosition } from "../lexer/Token.js";
+import { FromTable, SymbolTable } from "./SymbolTable.js";
 import { SQLBaseType, SQLType } from "./SQLTypes.js";
-import { Column, Table } from "./SQLTable.js";
+import { Table } from "./SQLTable.js";
 
 
 export type ASTNode = 
     StatementNode | TermNode | ColumnNode | CreateTableColumnNode
     
     export type StatementNode = SelectNode | UpdateNode | InsertNode | CreateTableNode | CreateViewNode |
-            DeleteNode | DropTableNode | AlterTableNode | CreateIndexNode | OmittedStatementNode;
+            DeleteNode | DropTableNode | DropIndexNode | AlterTableNode | CreateIndexNode | OmittedStatementNode;
 
-    export type TermNode = BetweenNode | BinaryOpNode | UnaryOpNode | MethodcallNode | 
-    ConstantNode | IdentifierNode | DotNode | SelectNode | BracketsNode | StarAttributeNode | SelectNode | ListNode;
+    export type TermNode = BetweenNode | BinaryOpNode | UnaryOpNode | IsNode | MethodcallNode | CaseNode | CastNode | ExistsNode |
+    ConstantNode | IdentifierNode | DotNode | BracketsNode | StarAttributeNode | SelectNode | ListNode | DefaultValueNode;
 
     export type TableOrSubqueryNode = SubqueryNode | JoinNode | TableNode;
 
@@ -19,20 +19,33 @@ export type ColumnNode = {
     type: TokenType.column | TokenType.allColumns,
     position: TextPosition,
     term: TermNode,
-    distinct: boolean,
     alias?: string,
+    table?: IdentifierNode,     // only if type == allColumns: t.*
 
     // only if type == column:
     termBegin?: TextPosition,
-    termEnd?: TextPosition,             // trailing spaces are possible
-    nextTokenPosition?: TextPosition    // differs from termEnd if there's a comment after the term
+    termEnd?: TextPosition,             // begin of the comment after the term or of the next token
+    nextTokenPosition?: TextPosition
 }
 
 export type OmittedStatementNode = {
     type: TokenType.omittedeStatement,
     position: TextPosition,
     endPosition: TextPosition,
-    symbolTable: SymbolTable
+    symbolTable: SymbolTable,
+    isRollback?: boolean
+}
+
+/** intersect all and except all are not supported by SQLite */
+export type SetOperator = "union" | "union all" | "intersect" | "except";
+
+/** with <name>(<columns>) as (<query>) */
+export type CommonTableNode = {
+    name: string,
+    position: TextPosition,
+    columns: NameWithPosition[],
+    query: SelectNode,
+    isRecursive: boolean
 }
 
 export type SelectNode = {
@@ -48,13 +61,20 @@ export type SelectNode = {
     fromEndPosition?: TextPosition,
     whereNode: TermNode,
     groupByNode?: GroupByNode,
+    havingNode?: TermNode,
     orderByNode?: OrderByNode[],
     limitNode?: LimitNode,
+    windows?: WindowDefinitionNode[],
     sqlType?: SQLType,
 
-    hasAggregateFunctions: boolean,
+    values?: TermNode[][],      // values (1, 2), (3, 4) instead of select
 
+    commonTables?: CommonTableNode[],
+
+    // select ... union select ... intersect select ... is a chain. Order by and limit belong to the whole chain, but are stored
+    // in its last node.
     union?: SelectNode,
+    setOperator?: SetOperator,  // between this node and the next one (union)
     symbolTableEndPosition: TextPosition   // if union != null then symbolTableEndPosition != endPosition
 }
 
@@ -68,8 +88,9 @@ export type InsertNode = {
 
     table: TableNode,
     columnList: IdentifierNode[],
-    values: ConstantNode[][],
-    select?: SelectNode
+    values: TermNode[][],
+    select?: SelectNode,
+    replacesRecords?: boolean   // insert ignore, insert or replace, replace into: records may be omitted or replaced
 }
 
 export type CreateTableNode = {
@@ -84,7 +105,16 @@ export type CreateTableNode = {
     combinedPrimaryKeyColumns: string[],
     primaryKeyName?: string,
     uniqueConstraints: UniqueConstraintInfo[],
-    foreignKeyInfoList: ForeignKeyInfo[]
+    foreignKeyInfoList: ForeignKeyInfo[],
+    checks: CheckInfo[],
+    keyColumns: NameWithPosition[],     // columns of primary key(...) and unique(...)
+    asSelect?: SelectNode               // create table t as select ...
+}
+
+export type CheckInfo = {
+    name?: string,
+    term: TermNode,
+    getText: () => string               // for SQLite, without brackets
 }
 
 export type CreateViewNode = {
@@ -92,6 +122,7 @@ export type CreateViewNode = {
     position: TextPosition,
     endPosition: TextPosition,
     identifier: string,
+    identifierPosition: TextPosition,
     symbolTable: SymbolTable,
     ifNotExists: boolean,
 
@@ -114,6 +145,7 @@ export type ForeignKeyInfo = {
     referencesPosition: TextPosition,
     onDelete?: string
     onUpdate?: string
+    isDeferred?: boolean    // deferrable initially deferred
 }
 
 export type CreateTableColumnNode = {
@@ -127,6 +159,7 @@ export type CreateTableColumnNode = {
     foreignKeyInfo?: ForeignKeyInfo,
     defaultValue?: string,
     notNull: boolean,
+    checks?: CheckInfo[],
     isUnique?: boolean,
     collate?: string,
     referencesPosition?: TextPosition,
@@ -136,8 +169,6 @@ export type GroupByNode = {
     type: TokenType.keywordGroup,
     position: TextPosition,
 
-    having?: TermNode,
-    
     columnList: TermNode[],
 }
 
@@ -151,6 +182,7 @@ export type LimitNode = {
 export type OrderByNode = {
     type: TokenType.keywordOrder,
     position: TextPosition,
+    orderPosition: TextPosition,    // of the keyword order
 
     column: TermNode
 }
@@ -161,10 +193,20 @@ export type CreateIndexNode = {
     position: TextPosition,
     endPosition: TextPosition,
     symbolTable: SymbolTable,
-    indexIdentifier: string,
-    tableIdentifier: string,
-    columnIdentifier: string,
-    unique: boolean
+    indexIdentifier: NameWithPosition,
+    tableIdentifier: NameWithPosition,
+    columns: NameWithPosition[],
+    unique: boolean,
+    ifNotExists: boolean
+}
+
+export type DropIndexNode = {
+    type: TokenType.dropIndex,
+    position: TextPosition,
+    endPosition: TextPosition,
+    symbolTable: SymbolTable,
+    indexIdentifier: NameWithPosition,
+    ifExists: boolean
 }
 
 export type NameWithPosition = {
@@ -222,7 +264,8 @@ export type DropTableNode = {
     symbolTable: SymbolTable,
     tableIdentifier: string,
     tableIdentifierPosition: TextPosition, 
-    ifExists: boolean
+    ifExists: boolean,
+    isView: boolean
 }
 
 export type DeleteNode = {
@@ -232,6 +275,7 @@ export type DeleteNode = {
     symbolTable: SymbolTable,
     tableIdentifier: string,
     tableIdentifierPosition: TextPosition, 
+    alias?: string,
     whereNode: TermNode,
     whereNodeBegin: TextPosition,
     whereNodeEnd: TextPosition  
@@ -244,6 +288,7 @@ export type UpdateNode = {
     symbolTable: SymbolTable,
     tableIdentifier: string,
     tableIdentifierPosition: TextPosition, 
+    alias?: string,
     columnIdentifiers: string[],
     columnIdentifierPositions: TextPosition[],
     values: TermNode[],
@@ -260,6 +305,7 @@ export type DotNode = {
     identifierLeft: IdentifierNode,
     identifierRight: IdentifierNode,
     columnIdentifier?: string,
+    source?: FromTable,         // table which contains the column
     sqlType?: SQLType
 }
 
@@ -267,7 +313,10 @@ export type IdentifierNode = {
     type: TokenType.identifier,
     position: TextPosition,
     identifier: string,
+    isDoubleQuoted?: boolean,
     columnIdentifier?: string,
+    source?: FromTable,         // table which contains the column
+    aliasTerm?: TermNode,       // if the identifier is the alias of a selected column
     sqlType?: SQLType
 }
 
@@ -284,7 +333,9 @@ export type ConstantNode = {
     sqlType?: SQLType,
 
     constantType: TokenType,
-    constant: any
+    constant: any,
+    hasSign?: boolean,          // -5 is one constant
+    datatype?: "date" | "time" | "timestamp"    // date '2025-01-31'
 }
 
 export type MethodcallNode = {
@@ -297,7 +348,65 @@ export type MethodcallNode = {
     identifier: string,
     operands: TermNode[],
     commaPositions: TextPosition[],
-    distinctBeforeParameters: boolean
+    distinctBeforeParameters: boolean,
+
+    orderBy?: OrderByNode[],            // group_concat(a order by b)
+    filter?: TermNode,                  // filter (where ...)
+    over?: WindowDefinitionNode,
+    nextTokenPosition?: TextPosition    // after the whole call including filter and over
+}
+
+export type WindowDefinitionNode = {
+    type: TokenType.windowDefinition,
+    position: TextPosition,
+    name?: string,                      // over <name> or window <name> as (...)
+    partitionBy: TermNode[],
+    orderBy: OrderByNode[]
+}
+
+/** is [not] true, is [not] false, is [not] unknown, is [not] distinct from <secondOperand> */
+export type IsNode = {
+    type: TokenType.keywordIs,
+    position: TextPosition,
+    sqlType?: SQLType,
+
+    kind: "boolean" | "distinct",
+    operand: TermNode,
+    secondOperand?: TermNode
+}
+
+export type CaseNode = {
+    type: TokenType.keywordCase,
+    position: TextPosition,
+    sqlType?: SQLType,
+
+    operand?: TermNode,         // case <operand> when ...
+    branches: { when: TermNode, then: TermNode }[],
+    elseTerm?: TermNode
+}
+
+export type CastNode = {
+    type: TokenType.cast,
+    position: TextPosition,
+    sqlType?: SQLType,
+
+    operand: TermNode,
+    datatype: CreateTableColumnNode     // only baseType and parameters are relevant
+}
+
+export type ExistsNode = {
+    type: TokenType.keywordExists,
+    position: TextPosition,
+    sqlType?: SQLType,
+
+    query: SelectNode
+}
+
+/** insert into t values (default, ...), update t set a = default */
+export type DefaultValueNode = {
+    type: TokenType.keywordDefault,
+    position: TextPosition,
+    sqlType?: SQLType
 }
 
 export type UnaryOpNode = {
@@ -316,7 +425,8 @@ export type BinaryOpNode = {
 
     operator: TokenType,
     firstOperand: TermNode,
-    secondOperand: TermNode
+    secondOperand: TermNode,
+    escape?: TermNode           // like ... escape ...
 }
 
 export type BetweenNode = {
@@ -331,12 +441,17 @@ export type BetweenNode = {
 
 
 
+export type JoinKind = "inner" | "left" | "right" | "full";
+
 export type JoinNode = {
     type: TokenType.keywordJoin,
     position: TextPosition,
     sqlType?: SQLType,
 
+    kind: JoinKind,
     on?: TermNode,
+    using?: NameWithPosition[],
+    isNatural?: boolean,
 
     firstOperand: TableOrSubqueryNode,
     secondOperand: TableOrSubqueryNode
@@ -357,7 +472,7 @@ export type ListNode = {
     position: TextPosition,
     sqlType?: SQLType,
 
-    elements: ConstantNode[]
+    elements: TermNode[]
 }
 
 export type SubqueryNode = {

@@ -29,12 +29,6 @@ export class ParserMessages {
         "fr": `${found} n'est pas attendu ici.`
     })
 
-    static LeftBracketExpected = () => lm({
-        "de": "( erwartet.",
-        "en": "Expected (.",
-        "fr": "( attendu."
-    })
-
     static WholeNumberExpected = (found: any) => lm({
         "de": `Erwartet wird eine ganze Zahl, gefunden wurde: ${found}`,
         "en": `Expected a whole number, found: ${found}`,
@@ -129,12 +123,6 @@ export class ParserMessages {
         "fr": "Une seule clé primaire peut être définie par table."
     })
 
-    static TableHasOnlyOnePrimaryKey = () => lm({
-        "de": "Die Tabelle kann nur einen einzigen Primärschlüssel haben.",
-        "en": "The table can only have one primary key.",
-        "fr": "La table ne peut avoir qu'une seule clé primaire."
-    })
-
     static OnlyOnePrimaryKeyInTable = () => lm({
         "de": "In einer Tabelle darf es nur einen einzigen primary key geben.",
         "en": "There may be only one primary key in a table.",
@@ -199,10 +187,172 @@ export class ParserMessages {
         "fr": `Une variable, un appel de méthode ou une constante est attendu. Trouvé : ${found}`
     })
 
-    static AttributeOrMethodExpected = (found: any) => lm({
-        "de": `Erwartet wird der Bezeichner eines Attributs oder einer Methode, gefunden wurde: ${found}`,
-        "en": `Expected the name of an attribute or method, found: ${found}`,
-        "fr": `Le nom d'un attribut ou d'une méthode est attendu, trouvé : ${found}`
+    static SelectExpected = (found: string) => lm({
+        "de": `Erwartet wird eine select-Anweisung. Gefunden wurde: ${found}`,
+        "en": `A select statement is expected. Found: ${found}`,
+        "fr": `Une instruction select est attendue. Trouvé : ${found}`
+    })
+
+    static IdentifierExpected = (found: string) => lm({
+        "de": `Erwartet wird ein Bezeichner. Gefunden wurde: ${found}`,
+        "en": `An identifier is expected. Found: ${found}`,
+        "fr": `Un identificateur est attendu. Trouvé : ${found}`
+    })
+
+    static ReservedWord = (word: string) => lm({
+        "de": `${word} ist in SQL ein reserviertes Wort. Soll es hier ein Bezeichner sein, dann schreiben Sie ihn in doppelten Anführungszeichen: "${word}"`,
+        "en": `${word} is a reserved word in SQL. If it is supposed to be an identifier, write it in double quotes: "${word}"`,
+        "fr": `${word} est un mot réservé en SQL. S'il doit s'agir d'un identificateur, écrivez-le entre guillemets doubles : "${word}"`
+    })
+
+    static TermExpectedInsteadOfKeyword = (word: string) => lm({
+        "de": `Vor ${word} fehlt eine Spalte, ein Wert oder ein Funktionsaufruf.`,
+        "en": `A column, a value or a function call is missing before ${word}.`,
+        "fr": `Il manque une colonne, une valeur ou un appel de fonction avant ${word}.`
+    })
+
+    static NotUnderstood = (found: string) => lm({
+        "de": `${found} wird hier nicht erwartet. Die Anweisung wird daher nicht ausgeführt.`,
+        "en": `${found} is not expected here. Therefore the statement isn't executed.`,
+        "fr": `${found} n'est pas attendu ici. L'instruction n'est donc pas exécutée.`
+    })
+
+    static SemicolonMissing = () => lm({
+        "de": "Am Ende dieser Anweisung fehlt ein Strichpunkt.",
+        "en": "There is a semicolon missing at the end of this statement.",
+        "fr": "Il manque un point-virgule à la fin de cette instruction."
+    })
+
+    static DeleteWithoutWhere = () => lm({
+        "de": "Ohne where-Teil löscht diese Anweisung alle Datensätze der Tabelle.",
+        "en": "Without a where part this statement deletes all records of the table.",
+        "fr": "Sans clause where, cette instruction supprime tous les enregistrements de la table."
+    })
+
+    static UpdateWithoutWhere = () => lm({
+        "de": "Ohne where-Teil ändert diese Anweisung alle Datensätze der Tabelle.",
+        "en": "Without a where part this statement changes all records of the table.",
+        "fr": "Sans clause where, cette instruction modifie tous les enregistrements de la table."
+    })
+
+    static RollbackNotSupported = () => lm({
+        "de": "Die Anweisung rollback ist nicht möglich, da jede Anweisung sofort dauerhaft gespeichert wird. Ist rollback mit markiert, dann wird keine der markierten Anweisungen ausgeführt.",
+        "en": "The statement rollback isn't possible because each statement is stored permanently at once. If rollback is part of the selection, none of the selected statements is executed.",
+        "fr": "L'instruction rollback n'est pas possible, car chaque instruction est enregistrée immédiatement et définitivement. Si rollback fait partie de la sélection, aucune des instructions sélectionnées n'est exécutée."
+    })
+
+    static LockUnnecessary = () => lm({
+        "de": "Das Sperren von Tabellen ist unnötig. Diese Anweisung wird daher überlesen.",
+        "en": "Locking tables is unnecessary. Therefore this statement is ignored.",
+        "fr": "Le verrouillage des tables est inutile. Cette instruction est donc ignorée."
+    })
+
+    static CreateWhat = (found: string) => lm({
+        "de": `Nach create wird table, view oder index erwartet. Gefunden wurde: ${found}`,
+        "en": `After create, table, view or index is expected. Found: ${found}`,
+        "fr": `Après create, table, view ou index est attendu. Trouvé : ${found}`
+    })
+
+    static TemporaryNotSupported = () => lm({
+        "de": "Temporäre Tabellen und Views werden nicht unterstützt.",
+        "en": "Temporary tables and views are not supported.",
+        "fr": "Les tables et vues temporaires ne sont pas prises en charge."
+    })
+
+    static TriggerNotSupported = (kind: string) => lm({
+        "de": `create ${kind} wird nicht unterstützt.`,
+        "en": `create ${kind} is not supported.`,
+        "fr": `create ${kind} n'est pas pris en charge.`
+    })
+
+    static OrReplaceNotSupported = () => lm({
+        "de": "'or replace' wird nicht unterstützt. Löschen Sie die View zuerst mit drop view.",
+        "en": "'or replace' is not supported. Delete the view first using drop view.",
+        "fr": "'or replace' n'est pas pris en charge. Supprimez d'abord la vue avec drop view."
+    })
+
+    static OnlyOneTablePerDrop = () => lm({
+        "de": "Mit einer drop-Anweisung kann nur eine einzige Tabelle gelöscht werden.",
+        "en": "A drop statement can only delete a single table.",
+        "fr": "Une instruction drop ne peut supprimer qu'une seule table."
+    })
+
+    static ValuesExpected = (found: string) => lm({
+        "de": `Erwartet wird values oder eine select-Anweisung. Gefunden wurde: ${found}`,
+        "en": `values or a select statement is expected. Found: ${found}`,
+        "fr": `values ou une instruction select est attendu. Trouvé : ${found}`
+    })
+
+    static DistinctOnlyAfterSelect = () => lm({
+        "de": "distinct darf nur direkt nach select stehen, da es sich auf den ganzen Datensatz bezieht.",
+        "en": "distinct is only allowed directly after select because it refers to the whole record.",
+        "fr": "distinct n'est autorisé que juste après select, car il se rapporte à l'enregistrement entier."
+    })
+
+    static OrderByBeforeUnion = (operator: string) => lm({
+        "de": `order by und limit beziehen sich auf das Ergebnis von ${operator} und dürfen daher erst nach der letzten select-Anweisung stehen.`,
+        "en": `order by and limit refer to the result of ${operator}, so they are only allowed after the last select statement.`,
+        "fr": `order by et limit se rapportent au résultat de ${operator} et ne sont donc autorisés qu'après la dernière instruction select.`
+    })
+
+    static SetOperatorAllNotSupported = (operator: string) => lm({
+        "de": `'${operator} all' wird nicht unterstützt, nur '${operator}'.`,
+        "en": `'${operator} all' is not supported, only '${operator}'.`,
+        "fr": `'${operator} all' n'est pas pris en charge, seulement '${operator}'.`
+    })
+
+    static NaturalJoinWithCondition = () => lm({
+        "de": "Nach einem natural join darf weder on noch using stehen.",
+        "en": "After a natural join neither on nor using is allowed.",
+        "fr": "Après un natural join, ni on ni using ne sont autorisés."
+    })
+
+    static UseIsNull = (operator: string) => lm({
+        "de": `Schreiben Sie stattdessen: ${operator}`,
+        "en": `Write instead: ${operator}`,
+        "fr": `Écrivez plutôt : ${operator}`
+    })
+
+    static OnlyNullAfterIs = (operator: string, replacement: string) => lm({
+        "de": `Nach ${operator} kann nur null, true, false, unknown oder 'distinct from' stehen. Verwenden Sie für andere Vergleiche den Operator ${replacement}`,
+        "en": `After ${operator} only null, true, false, unknown or 'distinct from' is possible. For other comparisons use the operator ${replacement}`,
+        "fr": `Après ${operator}, seuls null, true, false, unknown ou 'distinct from' sont possibles. Pour d'autres comparaisons, utilisez l'opérateur ${replacement}`
+    })
+
+    static QuantifierNotSupported = (quantifier: string) => lm({
+        "de": `${quantifier} wird nur in der Form '= any' oder '<> all' unterstützt. Verwenden Sie stattdessen eine Unterabfrage mit min oder max.`,
+        "en": `${quantifier} is only supported in the form '= any' or '<> all'. Use a subquery with min or max instead.`,
+        "fr": `${quantifier} n'est pris en charge que sous la forme '= any' ou '<> all'. Utilisez plutôt une sous-requête avec min ou max.`
+    })
+
+    static InNeedsSubqueryOrList = () => lm({
+        "de": "Nach in wird eine Unterabfrage oder eine Liste in Klammern erwartet.",
+        "en": "After in a subquery or a list in brackets is expected.",
+        "fr": "Après in, une sous-requête ou une liste entre parenthèses est attendue."
+    })
+
+    static VariablesNotSupported = (variable: string) => lm({
+        "de": `Variablen wie ${variable} werden nicht unterstützt.`,
+        "en": `Variables like ${variable} are not supported.`,
+        "fr": `Les variables comme ${variable} ne sont pas prises en charge.`
+    })
+
+    static ExtractUnitExpected = (found: string) => lm({
+        "de": `Erwartet wird year, month, day, hour, minute oder second. Gefunden wurde: ${found}`,
+        "en": `year, month, day, hour, minute or second is expected. Found: ${found}`,
+        "fr": `year, month, day, hour, minute ou second est attendu. Trouvé : ${found}`
+    })
+
+    static RandomNotAllowed = (method: string) => lm({
+        "de": `${method} ist in Anweisungen, die Daten verändern, nicht möglich: Sie werden bei jedem Laden der Datenbank erneut ausgeführt und hätten dann jedes Mal ein anderes Ergebnis.`,
+        "en": `${method} isn't possible in statements which modify data: they are executed again each time the database is loaded and would have a different result each time.`,
+        "fr": `${method} n'est pas possible dans les instructions qui modifient des données : elles sont réexécutées à chaque chargement de la base de données et auraient à chaque fois un résultat différent.`
+    })
+
+    static DatatypeUnknown = (type: string) => lm({
+        "de": `Den Datentyp ${type} gibt es nicht.`,
+        "en": `The data type ${type} doesn't exist.`,
+        "fr": `Le type de données ${type} n'existe pas.`
     })
 
 }

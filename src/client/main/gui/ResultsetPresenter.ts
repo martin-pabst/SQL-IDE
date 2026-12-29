@@ -3,11 +3,12 @@ import { TokenType } from "../../compiler/lexer/Token.js";
 import { Parser, SQLStatement } from "../../compiler/parser/Parser.js";
 import { Table } from "../../compiler/parser/SQLTable.js";
 import { SQLType } from "../../compiler/parser/SQLTypes.js";
-import { quoteIdentifier, quoteReservedIdentifiers } from "../../compiler/parser/SQLQuoting.js";
-import { translateTimeSums } from "../../compiler/parser/TimeSumTranslator.js";
+import { quoteIdentifier } from "../../compiler/parser/SQLQuoting.js";
+import { translateQuery } from "../../compiler/parser/StatementTranslator.js";
 import { StatementCleaner } from "../../compiler/parser/StatementCleaner.js";
 import { AlterTableTranslator, translateAlterTableError } from "../../compiler/parser/AlterTableTranslator.js";
 import { QueryResult } from "../../sqljs-worker/DatabaseTools.js";
+import { messageToText } from "../../../tools/StringTools.js";
 import { DOM } from "../../../tools/DOM.js";
 import { downloadFile } from "../../../tools/HtmlTools.js";
 import { WDatabase } from "../../workspace/WDatabase.js";
@@ -30,7 +31,8 @@ import { DatabaseMessages } from "./language/DatabaseMessages.js";
 
 type RuntimeError = {
     statement: SQLStatement,
-    message: string
+    message: string,
+    isCompileError?: boolean    // the statement wasn't executed, its error is already marked by ErrorManager
 }
 
 export interface WriteQueryListener {
@@ -144,9 +146,7 @@ export class ResultsetPresenter {
 
     executeSelectedStatements() {
 
-        let statements = this.fetchSelectedStatements().filter(st => st.ast.type != TokenType.omittedeStatement);
-
-        this.executeStatements(statements);
+        this.executeStatements(this.fetchSelectedStatements() ?? []);
 
     }
 
@@ -159,8 +159,6 @@ export class ResultsetPresenter {
         let databaseTool = this.main.getDatabaseTool();
         let symbolResolver: SymbolResolver = new SymbolResolver(databaseTool, this.main.getSettings());
         symbolResolver.start(module);
-
-        let lines = statement.split("\n");
 
         for(let st of module.sqlStatements){
             st.sql = statement.substring(this.getOffset(statement, st.from.line, st.from.column), this.getOffset(statement, st.to.line, st.to.column));
@@ -179,8 +177,32 @@ export class ResultsetPresenter {
         return offset;
     }
 
-    executeStatements(statements: SQLStatement[]) {
-        if (statements.length == 0) return;
+    /**
+     * Statements with errors would possibly do something else than the user wants, so they aren't executed. The exception are
+     * errors which may be caused by the structure of the database (e.g. an unknown column) if a preceding statement changes it.
+     */
+    private isExecutable(statement: SQLStatement, precedingStatements: SQLStatement[]): boolean {
+        if (!statement.hasErrors) return true;
+        return !statement.hasSyntaxErrors && precedingStatements.some(st => !st.hasErrors && this.isDDLStatement(st));
+    }
+
+    executeStatements(allStatements: SQLStatement[]) {
+
+        let rollback = allStatements.find(st => st.ast.type == TokenType.omittedeStatement && st.ast.isRollback);
+        if (rollback != null) {
+            this.showErrors([{ statement: rollback, message: messageToText(rollback.firstError), isCompileError: true }]);
+            return;
+        }
+
+        let statements = allStatements.filter((st, i) => this.isExecutable(st, allStatements.slice(0, i)));
+        let errors: RuntimeError[] = allStatements.filter(st => !statements.includes(st))
+            .map(st => ({ statement: st, message: GuiMessages.StatementNotExecuted() + " " + messageToText(st.firstError), isCompileError: true }));
+        statements = statements.filter(st => st.ast.type != TokenType.omittedeStatement);
+
+        if (statements.length == 0) {
+            if (errors.length > 0) this.showErrors(errors);
+            return;
+        }
 
         let hasDDLStatements: boolean = statements.some(st => this.isDDLStatement(st));
         let hasWriteStatements: boolean = statements.some(st => this.isWriteStatement(st));
@@ -199,14 +221,14 @@ export class ResultsetPresenter {
 
         if (hasDDLStatements || hasWriteStatements) {
             if (this.main.isEmbedded()) {
-                this.executeDDLWriteStatementsEmbedded(workspace, statements, database);
+                this.executeDDLWriteStatementsEmbedded(workspace, statements, database, undefined, errors);
 
             } else {
-                this.executeDDLWriteStatementsInOnlineIDE(workspace, statements, database);
+                this.executeDDLWriteStatementsInOnlineIDE(workspace, statements, database, undefined, errors);
             }
 
         } else {
-            this.executeStatementsIntern(statements, 0, [], () => { });
+            this.executeStatementsIntern(statements, 0, [], () => { }, errors);
         }
 
     }
@@ -226,7 +248,8 @@ export class ResultsetPresenter {
             from: position,
             to: position,
             hasErrors: false,
-            acceptedBySQLite: true,
+            hasSyntaxErrors: false,
+            hasWarnings: false,
             sql: sql,
             isGenerated: true,
             resultTypes: []
@@ -247,9 +270,8 @@ export class ResultsetPresenter {
     }
 
     executeDDLWriteStatementsEmbedded(workspace: Workspace, statements: SQLStatement[], database: WDatabase,
-        onFinished?: (error?: string) => void) {
+        onFinished?: (error?: string) => void, errors: RuntimeError[] = []) {
         let sucessfullyExecutedModifyingStatements: SQLStatement[] = [];
-        let errors: RuntimeError[] = [];
         this.executeStatementsIntern(statements, 0, sucessfullyExecutedModifyingStatements, () => {
 
             if (sucessfullyExecutedModifyingStatements.length == 0) {
@@ -265,9 +287,8 @@ export class ResultsetPresenter {
     }
 
     private executeDDLWriteStatementsInOnlineIDE(workspace: Workspace, statements: SQLStatement[], database: WDatabase,
-        onFinished?: (error?: string) => void) {
+        onFinished?: (error?: string) => void, errors: RuntimeError[] = []) {
         let main: Main = <Main>this.main;
-        let errors: RuntimeError[] = [];
         let worker = main.getDatabaseTool().worker;
         // Step 1: Update Database to newest version to avoid potential database reset
         main.networkManager.getNewStatements(workspace, (new_statements, firstStatementIndex) => {
@@ -413,15 +434,13 @@ export class ResultsetPresenter {
             if (laterSelectExists) {
                 callback1();
             } else {
-                if (statement.ast.limitNode == null) {
-                    statement.sql.trimRight();
-                    while (statement.sql.endsWith(";") || statement.sql.endsWith("\n") || statement.sql.endsWith("\r")) {
-                        statement.sql = statement.sql.substring(0, statement.sql.length - 1);
-                        statement.sql.trimRight();
-                    }
-                    statement.sql += " limit 100000";
-                }
-                this.main.getDatabaseTool().executeQuery(quoteReservedIdentifiers(translateTimeSums(statement)),
+                let lastSelect = statement.ast;
+                while (lastSelect.union != null) lastSelect = lastSelect.union;
+
+                let sql = translateQuery(statement);
+                // limit isn't allowed after values (1, 2), (3, 4)
+                if (lastSelect.limitNode == null && lastSelect.values == null) sql += " limit 100000";
+                this.main.getDatabaseTool().executeQuery(sql,
                     (results) => { this.presentResultsIntern(statement.sql, results, statement.resultTypes); callback1(); },
                     (error) => { errors.push({ statement: statement, message: error }); callback1(); });
             }
@@ -462,6 +481,7 @@ export class ResultsetPresenter {
         let markers: monaco.editor.IMarkerData[] = [];
         let decorations: monaco.editor.IModelDeltaDecoration[] = [];
         for (let error of errors) {
+            if (error.isCompileError) continue;
             let errorlevel = "error";
 
             let linesDecorationsClassName: string;
@@ -512,7 +532,7 @@ export class ResultsetPresenter {
 
         let model = this.main.getCurrentlyEditedModule()?.file.getMonacoModel();
         if (model) {
-            monaco.editor.setModelMarkers(model, 'test', markers);
+            monaco.editor.setModelMarkers(model, 'runtime', markers);
             this.oldErrorDecorations = model.deltaDecorations(this.oldErrorDecorations, decorations);
         }
 
@@ -550,10 +570,14 @@ export class ResultsetPresenter {
         let $runtimeErrorsTab = jQuery(errorsTab.bodyDiv);
         let $runtimeErrorsTabHeading = $runtimeErrorsTab.find('.jo_errorsTabheading');
 
+        if (errors.length == 0) {
+            // Warnings of the compiler stay visible after the execution
+            this.main.getBottomDiv().errorManager?.showErrors(this.main.getCurrentWorkspace());
+            return;
+        }
+
         $runtimeErrorsTab.empty();
         this.showErrorDecorations(errors);
-
-        if (errors.length == 0) return;
 
         let mousePointer = window.PointerEvent ? "pointer" : "mouse";
         if (activateTab) $runtimeErrorsTabHeading.trigger(mousePointer + "down");
@@ -602,7 +626,7 @@ export class ResultsetPresenter {
     }
 
     isDDLStatement(statement: SQLStatement): boolean {
-        return statement.ast != null && [TokenType.keywordCreate, TokenType.keywordDrop, TokenType.keywordAlter, TokenType.keywordView].indexOf(statement.ast.type) >= 0;
+        return statement.ast != null && [TokenType.keywordCreate, TokenType.keywordDrop, TokenType.keywordAlter, TokenType.keywordView, TokenType.keywordIndex, TokenType.dropIndex].indexOf(statement.ast.type) >= 0;
     }
 
     isWriteStatement(statement: SQLStatement): boolean {

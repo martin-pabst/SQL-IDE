@@ -1,4 +1,4 @@
-import { registerTimeFunctions } from './TimeFunctions.js'
+import { createDb } from './sqljsWorkerTools.js'
 import { executeSQL } from './AtomicScript.js'
 import initSqlJs from 'sql.js/dist/sql-wasm'
 import wasmUrl from 'sql.js/dist/sql-wasm.wasm?url' // vite magic: get url as string, let vite track the dependency
@@ -18,7 +18,7 @@ function worker(event) {
         switch (data && data["action"]) {
             case "open":
                 buff = data["buffer"];
-                createDb(SQL, buff && new Uint8Array(buff));
+                db = createDb(SQL, buff && new Uint8Array(buff));
                 //@ts-ignore
                 return postMessage({
                     id: data["id"],
@@ -26,10 +26,10 @@ function worker(event) {
                 });
             case "exec":
                 if (db === null) {
-                    createDb(SQL, undefined);
+                    db = createDb(SQL, undefined);
                 }
                 if (!data["sql"]) {
-                    throw "exec: Missing query string";
+                    throw new Error("exec: Missing query string");
                 }
                 //@ts-ignore
                 return postMessage({
@@ -38,7 +38,7 @@ function worker(event) {
                 });
             case "each":
                 if (db === null) {
-                    createDb(SQL, undefined);
+                    db = createDb(SQL, undefined);
                 }
                 var callback = function callback(row) {
                     //@ts-ignore
@@ -114,164 +114,4 @@ self.onmessage = (event) => {
     } else {
         worker(event);
     }
-}
-
-function createDb(SQL, buffer) {
-
-    db = new SQL.Database(buffer);
-
-    db.create_function("isDate", function (inputText) {
-
-        if (inputText == null) return true;
-        if (typeof inputText != 'string') return false;
-
-        // var dateformat = /^(0?[1-9]|[12][0-9]|3[01])[\/\-](0?[1-9]|1[012])[\/\-]\d{4}$/;
-        var dateformat = /^\d{4}[\/\-](0?[1-9]|1[012])[\/\-](0?[1-9]|[12][0-9]|3[01])$/;
-        // Match the date format through regular expression
-        if (inputText.match(dateformat)) {
-            //Test which separator is used '/' or '-'
-            var opera1 = inputText.split('/');
-            var opera2 = inputText.split('-');
-            var lopera1 = opera1.length;
-            var lopera2 = opera2.length;
-            // Extract the string into month, date and year
-            if (lopera1 > 1) {
-                var pdate = inputText.split('/');
-            }
-            else if (lopera2 > 1) {
-                var pdate = inputText.split('-');
-            }
-            if (pdate.length != 3) return false;
-            var dd = parseInt(pdate[2]);
-            var mm = parseInt(pdate[1]);
-            var yy = parseInt(pdate[0]);
-            // Create list of days of a month [assume there is no leap year by default]
-            var ListofDays = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-            if (mm == 1 || mm > 2) {
-                if (dd > ListofDays[mm - 1]) {
-                    return false;
-                }
-            }
-            if (mm == 2) {
-                var lyear = false;
-                if ((!(yy % 4) && yy % 100) || !(yy % 400)) {
-                    lyear = true;
-                }
-                if ((lyear == false) && (dd >= 29)) {
-                    return false;
-                }
-                if ((lyear == true) && (dd > 29)) {
-                    return false;
-                }
-                return true;
-            }
-
-            return true;
-
-        }
-        else {
-            return false;
-        }
-    });
-
-    db.create_function("isDateTime", function (inputText) {
-        if (inputText == null) return true;
-
-        if (typeof inputText != 'string') return false;
-
-        // var dateformat = /^(0?[1-9]|[12][0-9]|3[01])[\/\-](0?[1-9]|1[012])[\/\-]\d{4}$/;
-        var dateformat = /^\d{4}[\-](0[1-9]|1[012])[\-](0[1-9]|[12][0-9]|3[01]) ([01][0-9]|2[0123]):([0-5][0-9]):([0-5][0-9])$/;
-        // Match the date format through regular expression
-        if (inputText.match(dateformat)) {
-            var splitStr = inputText.split(' ');
-            var dateStr = splitStr[0];
-            //var timeStr = splitStr[1];
-
-            // if (dateStr.length != 3) return false;
-            // var dd = parseInt(dateStr[2]);
-            // var mm = parseInt(dateStr[1]);
-            // var yy = parseInt(dateStr[0]);
-            if (dateStr.length != 10) return false;
-            var dd = parseInt(dateStr.substring(8, 10));
-            var mm = parseInt(dateStr.substring(5, 7));
-            var yy = parseInt(dateStr.substring(0, 4));
-            // Create list of days of a month [assume there is no leap year by default]
-            var ListofDays = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-            if (mm == 1 || mm > 2) {
-                if (dd > ListofDays[mm - 1]) {
-                    return false;
-                }
-            }
-            if (mm == 2) {
-                var lyear = false;
-                if ((!(yy % 4) && yy % 100) || !(yy % 400)) {
-                    lyear = true;
-                }
-                if ((lyear == false) && (dd >= 29)) {
-                    return false;
-                }
-                if ((lyear == true) && (dd > 29)) {
-                    return false;
-                }
-                return true;
-            }
-
-            return true;
-
-        }
-        else {
-            return false;
-        }
-    });
-
-    db.create_function("isTime", function (inputText) {
-        if (inputText == null) return true;
-
-        if (typeof inputText != 'string') return false;
-
-        var timeformat = /^([01][0-9]|2[0123]):([0-5][0-9]):([0-5][0-9])$/;
-        // Match the date format through regular expression
-        return inputText.match(timeformat) != null;
-    });
-
-    db.create_function("concat", function () {
-        console.log("Hier!");
-        if (arguments == null) return "";
-        let erg = "";
-        for (let i = 0; i < arguments.length; i++) {
-            erg += ("" + arguments[i]);
-        }
-        return erg;
-    })
-
-    db.create_function("month", function (inputText) {
-        var dateformat = /^\d{4}[\/\-](0?[1-9]|1[012])[\/\-](0?[1-9]|[12][0-9]|3[01])$/;
-        let match = inputText.match(dateformat);
-        if (match) {
-            return Number(match[1]);
-        }
-        return -1;
-    })
-
-    db.create_function("day", function (inputText) {
-        var dateformat = /^\d{4}[\/\-](0?[1-9]|1[012])[\/\-](0?[1-9]|[12][0-9]|3[01])$/;
-        let match = inputText.match(dateformat);
-        if (match) {
-            return Number(match[2]);
-        }
-        return -1;
-    })
-
-    db.create_function("year", function (inputText) {
-        var dateformat = /^(\d{4})[\/\-](0?[1-9]|1[012])[\/\-](0?[1-9]|[12][0-9]|3[01])$/;
-        let match = inputText.match(dateformat);
-        if (match) {
-            return Number(match[1]);
-        }
-        return -1;
-    })
-
-    registerTimeFunctions(db);
-
-    return db;
 }

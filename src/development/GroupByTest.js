@@ -37,8 +37,7 @@ const { Parser } = await load('parser/Parser.ts');
 const { Module } = await load('parser/Module.ts');
 const { SymbolResolver } = await load('parser/SymbolResolver.ts');
 const { StatementCleaner } = await load('parser/StatementCleaner.ts');
-const { translateTimeSums } = await load('parser/TimeSumTranslator.ts');
-const { quoteReservedIdentifiers } = await load('parser/SQLQuoting.ts');
+const { translateQuery } = await load('parser/StatementTranslator.ts');
 const { createDb } = await load('../sqljs-worker/sqljsWorkerTools.ts');
 const { getOriginalStatement } = await load('../sqljs-worker/AtomicScript.ts');
 
@@ -246,9 +245,9 @@ checkErrors("delete from tableXY where other.E = 1;", ["Die Tabelle other kann n
 checkErrors("delete from tableXY where A in (select E from other) and E = 1;", ["Der Bezeichner E ist an dieser Stelle nicht bekannt"]);
 checkErrors("delete from TABLExy where a = 1 and tableXY.id = 2 and B = 'x';", []);
 checkErrors("delete from tableXY where A in (select E from other where xy_id = tableXY.id and C = 1);", []);
-checkErrors("delete from tableXY;", []);
+checkErrors("delete from tableXY;", ["warning: Ohne where-Teil"]);
 checkErrors("delete from z where E = 1;", ["Die Tabelle z ist nicht bekannt"]);
-checkErrors("update tableXY set A = E;", ["Erwartet wird: where", "Der Bezeichner E ist an dieser Stelle nicht bekannt"]);
+checkErrors("update tableXY set A = E;", ["warning: Ohne where-Teil", "Der Bezeichner E ist an dieser Stelle nicht bekannt"]);
 checkErrors("update tableXY set A = E where id = 1;", ["Der Bezeichner E ist an dieser Stelle nicht bekannt"]);
 checkErrors("update tableXY set A = C + 1, B = 'x' where E = 1;", ["Der Bezeichner E ist an dieser Stelle nicht bekannt"]);
 checkErrors("update tableXY set A = C + 1, B = 'x' where id = 1 and tableXY.C > 2;", []);
@@ -271,7 +270,7 @@ function execute(sql) {
     for (let statement of module.sqlStatements) {
         statement.sql = sql.substring(offset(statement.from), offset(statement.to));
         if (statement.ast.type == TokenType.keywordSelect) {
-            let r = db.exec(quoteReservedIdentifiers(translateTimeSums(statement)))[0];
+            let r = db.exec(translateQuery(statement))[0];
             result = [r?.columns, ...(r?.values ?? [])];
         } else {
             let cleaned = new StatementCleaner().clean(statement);
@@ -332,8 +331,9 @@ checkResult("select id, dauer from zeit where id in (5, 7);", ["id", "dauer"], [
 checkErrors("select sum(B) from zeit;", ["keine passende Methode"]);
 checkErrors("select sum(d) from tableXY;", ["keine passende Methode"]);
 checkErrors("select sum(*) from tableXY;", ["keine passende Methode"]);
-checkErrors("select max(A in (1, 2)) from tableXY;", ["keine passende Methode"]);
-checkErrors("select B from tableXY group by B having foo(*) > 1 order by foo(z);", []);
+checkErrors("select max(A in (1, 2)) from tableXY;", []);
+checkErrors("select B from tableXY group by B having foo(*) > 1 order by foo(z);",
+    ["Die Funktion foo ist nicht bekannt", "Der Bezeichner z ist an dieser Stelle nicht bekannt", "Die Funktion foo ist nicht bekannt"]);
 
 // setting compiler.errors.correctGroupByAttributes
 check("select count(A), B from tableXY;", 1, "warning", "warning");

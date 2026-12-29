@@ -86,17 +86,27 @@ export function defineVscSQL() {
             "NATURAL", "NO", "NOT", "NOTNULL", "NULL", "OF", "OFFSET", "ON", "OR", "ORDER", "OUTER", "PLAN", "PRAGMA", "PRIMARY", "QUERY",
             "RAISE", "RECURSIVE", "REFERENCES", "REGEXP", "REINDEX", "RELEASE", "RENAME", "REPLACE", "RESTRICT", "RIGHT", "ROLLBACK", "ROW",
             "SAVEPOINT", "SELECT", "SET", "TABLE", "TEMP", "TEMPORARY", "THEN", "TO", "TRANSACTION", "TRIGGER", "UNION", "UNIQUE", "UPDATE",
-            "USING", "VACUUM", "VALUES", "VIEW", "VIRTUAL", "WHEN", "WHERE", "WITH", "WITHOUT", "ENGINE", "CHARSET"
+            "USING", "OVER", "PARTITION", "FILTER", "WINDOW", "TRUNCATE", "VACUUM", "VALUES", "VIEW", "VIRTUAL", "WHEN", "WHERE", "WITH", "WITHOUT", "ENGINE", "CHARSET"
         ],
         operators: [
             "AND", "BETWEEN", "IN", "LIKE", "NOT", "OR", "IS", "NULL", "INTERSECT", "UNION", "INNER", "JOIN", "LEFT", "OUTER", "RIGHT"
         ],
+        // all methods of SQLMethods.ts and some others of SQLite
         builtinFunctions: [
-            "abs", "changes", "char", "coalesce", "count", "glob", "hex", "ifnull",
-            "iif", "instr", "last_insert_rowid", "length", "like", "likelihood", "likely",
-            "lower", "ltrim", "max", "min", "nullif", "quote", "random", "randomblob",
-            "replace", "round", "rtrim", "sign", "soundex", "sqlite_version", "substr", "substring",
-            "total_changes", "trim", "typeof", "unicode", "unlikely", "upper", "zeroblob"
+            "abs", "acos", "asin", "atan", "atan2", "avg", "cast", "ceil", "ceiling", "changes", "char", "char_length",
+            "character_length", "coalesce", "concat", "concat_ws", "cos", "count", "cume_dist", "curdate",
+            "current_date", "current_time", "current_timestamp", "curtime", "date", "datediff", "datetime", "day",
+            "dayofweek", "degrees", "dense_rank", "exp", "extract", "first_value", "floor", "format", "glob", "greatest",
+            "group_concat", "hex", "hour", "if", "ifnull", "iif", "instr", "json", "json_array", "json_array_length",
+            "json_extract", "json_group_array", "json_group_object", "json_object", "json_type", "json_valid",
+            "julianday", "lag", "last_insert_rowid", "last_value", "lcase", "lead", "least", "left", "length", "like",
+            "likelihood", "likely", "ln", "log", "log10", "log2", "lower", "lpad", "ltrim", "max", "min", "minute",
+            "mod", "month", "now", "nth_value", "ntile", "nullif", "percent_rank", "pi", "position", "pow", "power",
+            "printf", "quote", "radians", "random", "randomblob", "rank", "repeat", "replace", "reverse", "right",
+            "round", "row_number", "rpad", "rtrim", "sec_to_time", "second", "sign", "sin", "soundex", "sqlite_version",
+            "sqrt", "strftime", "string_agg", "substr", "substring", "sum", "tan", "time", "time_to_sec", "timediff",
+            "total", "total_changes", "trim", "trunc", "truncate", "typeof", "ucase", "unicode", "unixepoch", "unlikely",
+            "upper", "weekday", "year", "zeroblob"
         ],
         builtinVariables: [
             // NOT SUPPORTED

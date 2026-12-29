@@ -61,7 +61,7 @@ function sameColumns(columns1: string[], columns2: string[]): boolean {
 }
 
 /** Are the columns together a primary key or unique? As in SQLite a key which consists of only some of them doesn't count. */
-function isUnique(table: TableStructure, columns: string[], except?: NamedConstraint): boolean {
+export function isUnique(table: TableStructure, columns: string[], except?: NamedConstraint): boolean {
     return getNamedConstraintsAndIndexes(table).some(c => (c.kind == "primary" || c.kind == "unique")
         && sameColumns(c.columns, columns)
         && !(except != null && c.kind == except.kind && c.name == except.name));
