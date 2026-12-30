@@ -175,7 +175,7 @@ body.joeCssFence {
     }
 
     .jo_button.jo_active:active {
-        transform: scale(1.2);
+        transform: scale(1.05);
     }
 
     .jo_button:not(.jo_active) {

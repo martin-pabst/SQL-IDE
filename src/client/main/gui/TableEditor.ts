@@ -8,6 +8,9 @@ import { Tab, TabManager } from "../../../tools/TabManager.js";
 import { MainBase } from "../MainBase.js";
 import { getNullText, isTableEditorAvailable } from "./TableViewSettings.js";
 import { TableEditorMessages } from "./language/TableEditorMessages.js";
+import { HelperMessages } from "./language/HelperMessages.js";
+import { Helper } from "./Helper.js";
+import jQuery from "jquery";
 import { quoteIdentifier } from "../../compiler/parser/SQLQuoting.js";
 import { ConversionResult, getSelectableTexts, isBlob, textToValue, valueToLiteral, valueToText } from "./TableEditorValues.js";
 import '/assets/css/datatable.css';
@@ -55,6 +58,7 @@ export class TableEditor {
     tab: Tab;
 
     private tableSelect: HTMLSelectElement;
+    private rollbackButton: HTMLDivElement;
     private paginationDiv: HTMLDivElement;
     private paginationText: HTMLSpanElement;
     private messageDiv: HTMLDivElement;
@@ -118,6 +122,15 @@ export class TableEditor {
         this.tableSelect = DOM.makeElement(label, 'select') as HTMLSelectElement;
         this.tableSelect.onchange = () => this.selectTable(this.tableSelect.value);
 
+        // toolbar has a gap of 8px, so a margin of 7px gives 15px between the selection and the button
+        this.rollbackButton = DOM.makeDiv(toolbar, 'jo_tableEditor-rollbackButton', 'jo_button');
+        this.rollbackButton.title = TableEditorMessages.NothingToRollback();     // inactive until updateRollbackButton
+        DOM.makeSpan(this.rollbackButton, 'img_undo', 'jo_inline-image');
+        this.rollbackButton.append(" " + TableEditorMessages.RollbackButton());
+        this.rollbackButton.addEventListener('click', () => {
+            if (this.rollbackButton.classList.contains('jo_active')) this.showRollbackHelper();
+        });
+
         this.paginationDiv = DOM.makeDiv(toolbar, 'jo_tableEditor-pagination');
         new IconButtonComponent(this.paginationDiv, "img_arrow-left",
             () => this.showPage(this.offset - TableEditor.PageSize), TableEditorMessages.PreviousPage(), false, "append");
@@ -138,6 +151,25 @@ export class TableEditor {
     showTable(identifier: string) {
         this.selectTable(identifier);
         this.tab.show();
+    }
+
+    /**
+     * The rollback button is always shown, but inactive if tab Write History has nothing to roll back.
+     * Called by HistoryViewer whenever its entries change.
+     */
+    updateRollbackButton() {
+        let canRollback = this.main.getHistoryViewer().canRollback();
+        this.rollbackButton.classList.toggle('jo_active', canRollback);
+        this.rollbackButton.title = canRollback ? "" : TableEditorMessages.NothingToRollback();
+    }
+
+    /**
+     * Shows tab Write History and a bubble above its heading that points out that rollback is possible there.
+     */
+    private showRollbackHelper() {
+        let historyTab = this.main.getHistoryViewer().tab;
+        historyTab.show();
+        Helper.openHelper(HelperMessages.rollbackInHistory(), jQuery(historyTab.headingDiv), "bottom");
     }
 
     /**

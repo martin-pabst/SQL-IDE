@@ -46,4 +46,18 @@
     .joe_toggleButton:not(.active){
         filter:opacity(0.5);
     }
+
+    /* the checked button doesn't change its brightness on hover (the hover rule above lightens the border) */
+    .joe_toggleButton.checked:hover{
+        border-color: #808080;
+    }
+
+    /* the unchecked button is the active one (clicking it changes the mode); the checked one is the current mode and shows the standard cursor */
+    .joe_toggleButton:not(.checked){
+        cursor: pointer;
+    }
+
+    .joe_toggleButton.checked{
+        cursor: default;
+    }
 }

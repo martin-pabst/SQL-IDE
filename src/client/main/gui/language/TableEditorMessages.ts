@@ -16,6 +16,20 @@ export class TableEditorMessages {
         "fr": "Modifier la table"
     })
 
+    /** button next to the table selection: shows tab Write History, where rollback is possible */
+    static RollbackButton = () => lm({
+        "de": "Rollback...",
+        "en": "Rollback...",
+        "fr": "Rollback..."
+    })
+
+    /** tooltip of the rollback button while there is nothing to roll back */
+    static NothingToRollback = () => lm({
+        "de": "Es gibt nichts zum Rollback.",
+        "en": "There is nothing to roll back.",
+        "fr": "Il n'y a rien à annuler."
+    })
+
     static Table = () => lm({
         "de": "Tabelle:",
         "en": "Table:",

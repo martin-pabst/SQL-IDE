@@ -77,6 +77,7 @@ export class HistoryViewer {
         });
 
         this.main.getActionManager().setActive("rollback", canRollback);
+        this.main.getBottomDiv()?.tableEditor?.updateRollbackButton();
     }
 
     makePanelEntry(statement: string, index: number): HistoryPanelEntry {

@@ -12,6 +12,13 @@ export class HelperMessages {
             <span class='img_add-database jo_inline-image'></span> pour en créer une.`
     });
 
+    /** bubble above tab Write History, shown when the rollback button of tab Edit tables is clicked */
+    static rollbackInHistory = () => lm({
+        "de": "Rollback ist in der Write-History möglich.<br><br>",
+        "en": "Rollback is possible in the Write History.<br><br>",
+        "fr": "Le rollback est possible dans l'historique d'écriture.<br><br>"
+    });
+
     static newSQLFile = () => lm({
         "de": `Es gibt noch keine Datei mit SQL-Anweisungen. <br> Nutzen Sie den Button
             <span class='img_add-file jo_inline-image'></span> um eine neue Datei anzulegen.`,
