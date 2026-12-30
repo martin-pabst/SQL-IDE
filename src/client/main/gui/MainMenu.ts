@@ -203,6 +203,7 @@ export class MainMenu {
                                         () => { alert(MainMenuMessages.TemplateUploaded()) });
                                 }
                             },
+                            { identifier: "-" },
                             { identifier: TemplateMessages.editTemplates(), action: () => { new EditTemplatesDialog(this.main).open(); } },
 
                         ]
