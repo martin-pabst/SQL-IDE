@@ -2,29 +2,48 @@ import { lm } from "../../../../tools/language/LanguageManager";
 
 export class TemplateMessages {
 
-    static editTemplates = () => lm({ "de": "Vorlagen bearbeiten...", "en": "Edit templates...", "fr": "Modifier les modèles..." });
-    static title = () => lm({ "de": "Vorlagen bearbeiten", "en": "Edit templates", "fr": "Modifier les modèles" });
+    static editTemplates = () => lm({ "de": "Freigaben bearbeiten...", "en": "Edit publications...", "fr": "Modifier les publications..." });
+    static title = () => lm({ "de": "Freigaben bearbeiten", "en": "Edit publications", "fr": "Modifier les publications" });
+    static info = () => lm({
+        "de": "Unter \"Eigene Freigaben\" sehen Sie nur die Datenbanken, die Sie selbst besitzen. Nutzen Sie eine Datenbank gemeinsam mit Anderen und sind Sie nicht Eigentümer dieser Datenbank, so ist diese nicht aufgeführt.",
+        "en": "Under \"Own publications\" you only see databases which you own. If you share a database with others and aren't its owner, it isn't listed.",
+        "fr": "Sous \"Mes publications\", vous ne voyez que les bases de données dont vous êtes propriétaire. Si vous utilisez une base de données avec d'autres personnes sans en être propriétaire, elle n'est pas affichée."
+    });
     static close = () => lm({ "de": "Schließen", "en": "Close", "fr": "Fermer" });
     static loading = () => lm({ "de": "Lade...", "en": "Loading...", "fr": "Chargement..." });
     static error = (message: string) => lm({ "de": `Fehler: ${message}`, "en": `Error: ${message}`, "fr": `Erreur : ${message}` });
 
     // ---------------------------------------------------------------- list
-    static ownTemplates = () => lm({ "de": "Eigene Templates", "en": "Own templates", "fr": "Mes modèles" });
-    static otherTemplates = () => lm({ "de": "Andere, schulweit veröffentlichte", "en": "Others, published to the whole school", "fr": "Autres, publiés pour toute l'école" });
-    static filterPlaceholder = () => lm({ "de": "Filtern...", "en": "Filter...", "fr": "Filtrer..." });
-    static noTemplatesYet = () => lm({
-        "de": "Noch keine Vorlagen. Unter \"Datenbank -> Einstellungen...\" können Sie eine Datenbank als Vorlage freigeben.",
-        "en": "No templates yet. You can publish a database as template under \"Database -> Settings...\".",
-        "fr": "Pas encore de modèles. Vous pouvez publier une base de données comme modèle sous \"Base de données -> Paramètres...\"."
+    static ownPublications = () => lm({ "de": "Eigene Freigaben", "en": "Own publications", "fr": "Mes publications" });
+    static schoolPublicationsOfOthers = () => lm({ "de": "Schulweite Freigaben anderer", "en": "School-wide publications of others", "fr": "Publications des autres pour l'école" });
+    static onlyPublished = () => lm({ "de": "nur freigegebene", "en": "only published", "fr": "publiées uniquement" });
+    static withoutWorkspace = () => lm({ "de": "Ohne Workspace", "en": "Without workspace", "fr": "Sans espace de travail" });
+    static withoutWorkspaceTooltip = () => lm({
+        "de": "Freigegebene oder hochgeladene Datenbanken, zu denen Sie keinen Workspace mehr haben",
+        "en": "Published or uploaded databases for which you don't have a workspace any more",
+        "fr": "Bases de données publiées ou téléversées pour lesquelles vous n'avez plus d'espace de travail"
     });
-    static noMatches = () => lm({ "de": "Keine passenden Vorlagen", "en": "No matching templates", "fr": "Aucun modèle correspondant" });
+    static withoutOwner = () => lm({ "de": "Ohne Eigentümer", "en": "Without owner", "fr": "Sans propriétaire" });
+    static noDatabaseSelected = () => lm({ "de": "Keine Datenbank ausgewählt", "en": "No database selected", "fr": "Aucune base de données sélectionnée" });
+    static noDatabasesYet = () => lm({
+        "de": "Noch keine Datenbanken. Legen Sie zuerst eine Datenbank an, dann können Sie sie hier freigeben.",
+        "en": "No databases yet. Create a database first, then you can publish it here.",
+        "fr": "Pas encore de bases de données. Créez d'abord une base de données, puis vous pourrez la publier ici."
+    });
+    static nothingPublished = () => lm({ "de": "Sie haben keine Datenbank freigegeben.", "en": "You haven't published any database.", "fr": "Vous n'avez publié aucune base de données." });
+    static nothingPublishedByOthers = () => lm({
+        "de": "Niemand sonst hat eine Datenbank für die ganze Schule freigegeben.",
+        "en": "Nobody else has published a database to the whole school.",
+        "fr": "Personne d'autre n'a publié de base de données pour toute l'école."
+    });
     static unknownOwner = () => lm({ "de": "Eigentümer/in gelöscht", "en": "Owner deleted", "fr": "Propriétaire supprimé" });
+    /** tooltip and legend of the icons in the treeviews */
     static publishedToCaption = (publishedTo: number) => {
         switch (publishedTo) {
-            case 1: return lm({ "de": "Klasse", "en": "class", "fr": "classe" });
-            case 2: return lm({ "de": "Schule", "en": "school", "fr": "école" });
-            case 3: return lm({ "de": "alle Schulen", "en": "all schools", "fr": "toutes les écoles" });
-            default: return lm({ "de": "keine Freigabe", "en": "not published", "fr": "non publié" });
+            case 1: return lm({ "de": "Für Klasse(n) freigegeben", "en": "Published to class(es)", "fr": "Publiée pour une ou plusieurs classes" });
+            case 2: return lm({ "de": "Für die ganze Schule freigegeben", "en": "Published to the whole school", "fr": "Publiée pour toute l'école" });
+            case 3: return lm({ "de": "Für alle Schulen freigegeben", "en": "Published to all schools", "fr": "Publiée pour toutes les écoles" });
+            default: return lm({ "de": "Nicht freigegeben", "en": "Not published", "fr": "Non publiée" });
         }
     }
 
@@ -69,6 +88,11 @@ export class TemplateMessages {
         "de": `Der aktuelle Zustand der Datenbank wurde als Inhalt der Vorlage ${name} hochgeladen.`,
         "en": `The current state of the database has been uploaded as content of template ${name}.`,
         "fr": `L'état actuel de la base de données a été téléversé comme contenu du modèle ${name}.`
+    });
+    static notUploadedYet = (workspace: string) => lm({
+        "de": `Diese Datenbank wurde noch nicht als Vorlage hochgeladen. Sobald Sie sie veröffentlichen und speichern, wird ihr aktueller Zustand (Workspace ${workspace}) hochgeladen.`,
+        "en": `This database hasn't been uploaded as template yet. As soon as you publish it and save, its current state (workspace ${workspace}) is uploaded.`,
+        "fr": `Cette base de données n'a pas encore été téléversée comme modèle. Dès que vous la publiez et enregistrez, son état actuel (espace de travail ${workspace}) est téléversé.`
     });
     static noWorkspace = () => lm({
         "de": "Sie haben keinen Workspace mehr, der diese Datenbank verwendet. Der Inhalt der Vorlage kann daher nicht aktualisiert werden.",

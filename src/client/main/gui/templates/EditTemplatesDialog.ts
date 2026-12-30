@@ -1,83 +1,129 @@
+import { Tab, TabManager } from "../../../../tools/TabManager.js";
 import { clear, h } from "../../../../tools/HtmlBuilder.js";
 import { TemplateUploader } from "../../../../tools/TemplateUploader.js";
 import type { EditableTemplate } from "../../../communication/Data.js";
+import type { Workspace } from "../../../workspace/Workspace.js";
 import type { Main } from "../../Main.js";
 import { FullPageView } from "../FullPageView.js";
 import { TemplateMessages } from "../language/TemplateMessages.js";
 import { TemplateService } from "./TemplateService.js";
+import { buildOwnEntries, buildSchoolEntries, type TemplateTreeEntry } from "./TemplateTreeEntries.js";
+import { PUBLISHED_TO_ICONS, TemplateTreeview } from "./TemplateTreeview.js";
 
 const PUBLISHED_TO_SCHOOL = 2;
 
+/** content of a tab: treeview, or a hint if there is nothing to show */
+type TemplateTab = {
+    treeview: TemplateTreeview,
+    hintDiv: HTMLDivElement
+};
+
 /**
- * "Edit templates" (main menu): list of the own templates on the left, on the right: properties of the selected
- * template and update of its content. School admins additionally see (and edit) all templates which are published to
- * their whole school, e.g. those of teachers who have left the school.
+ * "Edit publications" (main menu): on the left a treeview with the user's workspaces whose databases she/he owns
+ * (published or not), on the right the properties of the selected database and the update of its uploaded content.
+ * School admins have a second tab with the databases which others have published to the whole school, e.g. those of
+ * teachers who have left the school.
  */
 export class EditTemplatesDialog extends FullPageView {
 
-    #listDiv: HTMLDivElement;
     #rightDiv: HTMLDivElement;
 
-    #templates: EditableTemplate[] = [];
-    #selected?: EditableTemplate;
+    #ownTab: TemplateTab;
+    #othersTab?: TemplateTab;       // only for school admins
+    #activeTab: TemplateTab;
 
-    #showOwn: boolean = true;
-    #showOthers: boolean = true;
-    #filterText: string = "";
+    #templates: EditableTemplate[] = [];
+    #onlyPublished: boolean = false;
 
     constructor(main: Main) {
         super(main, TemplateMessages.title(), "jo_editTemplates");
         this.headingButtons.append(this.button(TemplateMessages.close(), "default", () => this.close()));
 
-        this.#listDiv = h("div", { class: "jo_fpv_list jo_scrollable" });
         this.#rightDiv = h("div", { class: "jo_fpv_right jo_scrollable" });
+        let tabsDiv = h("div", { class: "jo_fpv_left" });
 
-        let filterInput = h("input", { type: "text", class: "jo_fpv_input jo_fpv_filterInput", placeholder: TemplateMessages.filterPlaceholder() });
-        filterInput.addEventListener("input", () => {
-            this.#filterText = filterInput.value.trim().toLowerCase();
-            this.#onFilterChanged();
-        });
+        this.body.prepend(this.#createInfo());
+        this.body.append(h("div", { class: "jo_fpv_columns" }, tabsDiv, this.#rightDiv));
 
-        let left = h("div", { class: "jo_fpv_left" });
+        let tabManager = new TabManager(tabsDiv);
+
+        let ownTab = new Tab("own", TemplateMessages.ownPublications(), ["jo_fpv_treeTab"]);
+        ownTab.bodyDiv.append(h("div", { class: "jo_fpv_toggleBar" }, this.#createOnlyPublishedButton()));
+        // the owner of all these databases is the user, so the filter doesn't look for her/his name
+        this.#ownTab = this.#createTabContent(ownTab, entry => [entry.template?.description]);
+        ownTab.onShow = () => this.#onTabShown(this.#ownTab);
+        tabManager.addTab(ownTab);
+
         if (main.user.is_admin || main.user.is_schooladmin) {
-            left.append(h("div", { class: "jo_fpv_toggleBar" },
-                this.#toggleButton(TemplateMessages.ownTemplates(), checked => this.#showOwn = checked),
-                this.#toggleButton(TemplateMessages.otherTemplates(), checked => this.#showOthers = checked)));
+            let othersTab = new Tab("others", TemplateMessages.schoolPublicationsOfOthers(), ["jo_fpv_treeTab"]);
+            this.#othersTab = this.#createTabContent(othersTab,
+                entry => [entry.template?.description, entry.template?.owner_name, entry.template?.owner_username]);
+            othersTab.onShow = () => this.#onTabShown(this.#othersTab);
+            tabManager.addTab(othersTab);
         }
-        left.append(filterInput, this.#listDiv);
 
-        this.body.append(h("div", { class: "jo_fpv_columns" }, left, this.#rightDiv));
+        tabManager.setActive(ownTab);
     }
 
     protected onOpen() {
-        this.#listDiv.textContent = TemplateMessages.loading();
         this.run(() => this.#load());
     }
 
-    /** initially checked */
-    #toggleButton(caption: string, onChange: (checked: boolean) => void): HTMLButtonElement {
-        let checked = true;
-        let button = h("button", { type: "button", class: "jo_fpv_toggleButton checked", text: caption, "aria-pressed": "true" });
+    #createInfo(): HTMLDivElement {
+        let legend = h("div", { class: "jo_fpv_legend" });
+        for (let publishedTo of [3, 2, 1]) {
+            legend.append(h("span", { class: "jo_fpv_legendItem" },
+                h("span", { class: PUBLISHED_TO_ICONS[publishedTo] }),
+                h("span", { text: TemplateMessages.publishedToCaption(publishedTo) })));
+        }
+        return h("div", { class: "jo_fpv_info" }, h("div", { text: TemplateMessages.info() }), legend);
+    }
+
+    #createTabContent(tab: Tab, additionalFilterTexts: (entry: TemplateTreeEntry) => string[]): TemplateTab {
+        let treeview = new TemplateTreeview(tab.bodyDiv, () => {
+            this.showMessage("");
+            this.#renderRight();
+        }, additionalFilterTexts);
+        treeview.setVisible(false);
+        let hintDiv = h("div", { class: "jo_fpv_hint", text: TemplateMessages.loading() });
+        tab.bodyDiv.append(hintDiv);
+        return { treeview, hintDiv };
+    }
+
+    /** initially not checked */
+    #createOnlyPublishedButton(): HTMLButtonElement {
+        let button = h("button", { type: "button", class: "jo_fpv_toggleButton", text: TemplateMessages.onlyPublished(), "aria-pressed": "false" });
         button.addEventListener("click", () => {
-            checked = !checked;
-            button.classList.toggle("checked", checked);
-            button.setAttribute("aria-pressed", String(checked));
-            onChange(checked);
-            this.#onFilterChanged();
+            this.#onlyPublished = !this.#onlyPublished;
+            button.classList.toggle("checked", this.#onlyPublished);
+            button.setAttribute("aria-pressed", String(this.#onlyPublished));
+
+            let selectedBefore = this.#selected;
+            this.#renderOwnTree();
+            // don't discard the user's changes if the same entry is still selected
+            if (this.#selected?.key != selectedBefore?.key) this.#renderRight();
         });
         return button;
+    }
+
+    #onTabShown(tab: TemplateTab) {
+        if (this.#activeTab === tab) return;
+        this.#activeTab = tab;
+        this.showMessage("");
+        this.#renderRight();
     }
 
     async #load() {
         try {
             this.#templates = await TemplateService.getEditableTemplates();
         } catch (e) {
-            clear(this.#listDiv);
+            // after saving, the old lists stay visible
+            this.#ownTab.hintDiv.textContent = "";
+            if (this.#othersTab) this.#othersTab.hintDiv.textContent = "";
             throw e;
         }
-        this.#selected = this.#templates.find(t => t.id == this.#selected?.id);
-        this.#selectVisibleTemplate();
-        this.#renderList();
+        this.#renderOwnTree();
+        this.#renderOthersTree();
         this.#renderRight();
     }
 
@@ -85,69 +131,61 @@ export class EditTemplatesDialog extends FullPageView {
         return template.owner_id == this.main.user.id;
     }
 
-    #ownerName(template: EditableTemplate): string {
-        return template.owner_name || TemplateMessages.unknownOwner();
+    get #selected(): TemplateTreeEntry | undefined {
+        return this.#activeTab.treeview.selected;
     }
 
-    // ---------------------------------------------------------------- list
-
-    #visibleTemplates(): EditableTemplate[] {
-        return this.#templates.filter(t => (this.#isOwn(t) ? this.#showOwn : this.#showOthers) &&
-            [t.name, t.description, this.#ownerName(t)].some(s => (s ?? "").toLowerCase().includes(this.#filterText)));
+    /**
+     * While a teacher views the workspaces of a student, main.workspaceList contains those of the student.
+     */
+    #ownWorkspaces(): Workspace[] {
+        let main = this.main;
+        let userId = main.user.id;
+        return ((main.workspacesOwnerId || userId) == userId ? main.workspaceList : main.teacherExplorer?.ownWorkspaces) ?? [];
     }
 
-    /** if the selected template isn't visible any more then the first visible one gets selected */
-    #selectVisibleTemplate() {
-        let visible = this.#visibleTemplates();
-        if (!visible.includes(this.#selected)) this.#selected = visible[0];
+    // ---------------------------------------------------------------- treeviews
+
+    #renderOwnTree() {
+        let own = this.#templates.filter(t => this.#isOwn(t));
+        let shown = this.#onlyPublished ? own.filter(t => t.published_to > 0) : own;
+        let userDefinedOrder = this.main.settings.getValue("explorer.workspaceOrder") == "user-defined";
+        this.#showEntries(this.#ownTab, buildOwnEntries(shown, this.#ownWorkspaces(), userDefinedOrder),
+            own.length == 0 ? TemplateMessages.noDatabasesYet() : TemplateMessages.nothingPublished());
     }
 
-    #onFilterChanged() {
-        let selectedBefore = this.#selected;
-        this.#selectVisibleTemplate();
-        this.#renderList();
-        // don't discard the user's changes if the same template is still selected
-        if (this.#selected !== selectedBefore) this.#renderRight();
+    #renderOthersTree() {
+        if (!this.#othersTab) return;
+        this.#showEntries(this.#othersTab, buildSchoolEntries(this.#templates.filter(t => !this.#isOwn(t))),
+            TemplateMessages.nothingPublishedByOthers());
     }
 
-    #renderList() {
-        clear(this.#listDiv);
-        let visible = this.#visibleTemplates();
-        if (visible.length == 0) {
-            this.#listDiv.append(h("div", {
-                class: "jo_fpv_hint",
-                text: this.#templates.length == 0 ? TemplateMessages.noTemplatesYet() : TemplateMessages.noMatches()
-            }));
-        }
-        for (let template of visible) {
-            let meta = TemplateMessages.publishedToCaption(template.published_to);
-            if (!this.#isOwn(template)) meta = this.#ownerName(template) + " · " + meta;
-            let item = h("div", { class: "jo_fpv_listItem" + (template === this.#selected ? " active" : "") },
-                h("div", { class: "jo_fpv_listTitle", text: template.name, title: template.name }),
-                h("div", { class: "jo_fpv_listMeta", text: meta, title: meta }));
-            item.addEventListener("click", () => {
-                if (this.#selected === template) return;
-                this.#selected = template;
-                this.showMessage("");
-                this.#renderList();
-                this.#renderRight();
-            });
-            this.#listDiv.append(item);
-        }
+    #showEntries(tab: TemplateTab, entries: TemplateTreeEntry[], hintIfEmpty: string) {
+        tab.treeview.setVisible(entries.length > 0);
+        tab.treeview.setEntries(entries);
+        tab.hintDiv.textContent = entries.length > 0 ? "" : hintIfEmpty;
+        tab.hintDiv.style.display = entries.length > 0 ? "none" : "";
     }
 
     // ---------------------------------------------------------------- properties and content
 
     #renderRight() {
         clear(this.#rightDiv);
-        let template = this.#selected;
-        if (!template) return;
-        this.#rightDiv.append(this.#createPropertiesCard(template));
-        if (this.#isOwn(template)) this.#rightDiv.append(this.#createContentCard(template));
+        let entry = this.#selected;
+        if (!entry?.template) {
+            this.#rightDiv.append(h("div", { class: "jo_fpv_hint", text: TemplateMessages.noDatabaseSelected() }));
+            return;
+        }
+        this.#rightDiv.append(this.#createPropertiesCard(entry));
+        if (this.#isOwn(entry.template)) this.#rightDiv.append(this.#createContentCard(entry));
     }
 
-    #createPropertiesCard(template: EditableTemplate): HTMLDivElement {
+    #createPropertiesCard(entry: TemplateTreeEntry): HTMLDivElement {
+        let template = entry.template;
         let isOwn = this.#isOwn(template);
+        // a database which has never been uploaded needs a content before it can be published
+        let contentMissing = template.has_content === false;
+        let canUpload = isOwn && entry.workspaceId != null;
 
         let nameInput = h("input", { type: "text", class: "jo_fpv_input", value: template.name, maxLength: 80 });
         let descriptionInput = h("textarea", { class: "jo_fpv_input", rows: 6, maxLength: 5000 });
@@ -155,7 +193,8 @@ export class EditTemplatesDialog extends FullPageView {
 
         let publishedToSelect = h("select", { class: "jo_fpv_input" });
         for (let value of [0, 1, 2, 3]) {
-            if (value > template.max_published_to && value != template.published_to) continue;
+            let allowed = value <= template.max_published_to && (value == 0 || !contentMissing || canUpload);
+            if (!allowed && value != template.published_to) continue;
             publishedToSelect.append(h("option", { value: String(value), text: TemplateMessages.publishedToOption(value, isOwn) }));
         }
         publishedToSelect.value = String(template.published_to);
@@ -166,6 +205,9 @@ export class EditTemplatesDialog extends FullPageView {
                 publishedTo: Number.parseInt(publishedToSelect.value)
             };
             let send = () => this.run(async () => {
+                if (contentMissing && canUpload && request.publishedTo > 0 && request.name) {
+                    await new TemplateUploader().publishDatabaseOfWorkspace(entry.workspaceId, this.main);
+                }
                 this.#updateLoadedDatabases(await TemplateService.updateProperties(request));
                 await this.#load();
                 this.showMessage(TemplateMessages.saved());
@@ -186,23 +228,29 @@ export class EditTemplatesDialog extends FullPageView {
             this.labeled(TemplateMessages.publishedTo(), publishedToSelect),
             h("div", { class: "jo_fpv_label" },
                 h("span", { text: TemplateMessages.owner() }),
-                h("div", { class: "jo_fpv_value", text: this.#ownerName(template) })),
+                h("div", { class: "jo_fpv_value", text: template.owner_name || TemplateMessages.unknownOwner() })),
             h("div", { class: "jo_fpv_cardButtons" }, this.button(TemplateMessages.save(), "primary", save)));
     }
 
-    #createContentCard(template: EditableTemplate): HTMLDivElement {
+    #createContentCard(entry: TemplateTreeEntry): HTMLDivElement {
+        let template = entry.template;
         let card = h("div", { class: "jo_fpv_card" },
             h("div", { class: "jo_fpv_cardTitle", text: TemplateMessages.updateContent() }));
 
-        if (template.workspace_id == null) {
+        if (entry.workspaceId == null) {
             card.append(h("div", { class: "jo_fpv_value", text: TemplateMessages.noWorkspace() }));
             return card;
         }
 
+        if (template.has_content === false) {
+            card.append(h("div", { class: "jo_fpv_value", text: TemplateMessages.notUploadedYet(entry.workspaceName) }));
+            return card;
+        }
+
         card.append(
-            h("div", { class: "jo_fpv_value", text: TemplateMessages.updateContentText(template.workspace_name) }),
+            h("div", { class: "jo_fpv_value", text: TemplateMessages.updateContentText(entry.workspaceName) }),
             h("div", { class: "jo_fpv_cardButtons" }, this.button(TemplateMessages.upload(), "primary", () => this.run(async () => {
-                await new TemplateUploader().publishDatabaseOfWorkspace(template.workspace_id, this.main);
+                await new TemplateUploader().publishDatabaseOfWorkspace(entry.workspaceId, this.main);
                 this.showMessage(TemplateMessages.uploaded(template.name));
             }))));
         return card;
@@ -212,7 +260,7 @@ export class EditTemplatesDialog extends FullPageView {
      * The settings dialog and the menu item for uploading the current state use the databases which are already loaded.
      */
     #updateLoadedDatabases(template: EditableTemplate) {
-        for (let workspace of this.main.workspaceList) {
+        for (let workspace of new Set([...this.main.workspaceList, ...this.#ownWorkspaces()])) {
             let database = workspace.database;
             if (database?.id != template.id) continue;
             database.name = template.name;

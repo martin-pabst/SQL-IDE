@@ -690,7 +690,9 @@ export type EditableTemplate = {
     published_to: number,       // 0: none; 1: class; 2: school; 3: all
     owner_id?: number,
     owner_name: string,         // empty if the owner has been deleted
+    owner_username?: string,    // missing if the owner has been deleted
     max_published_to: number,   // highest value the user may set
+    has_content: boolean,       // false: never uploaded, has to be uploaded before publishing
     workspace_id?: number,      // only for own templates: workspace which uses the database
     workspace_name?: string
 }

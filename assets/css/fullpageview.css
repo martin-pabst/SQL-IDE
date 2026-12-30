@@ -348,4 +348,71 @@
         border: 2px dashed var(--slider);
         border-radius: 6px;
     }
+
+    /* --------------------------------------------------------- edit publications (EditTemplatesDialog) */
+    .jo_fpv_info {
+        padding: 0 4px;
+        line-height: 1.4;
+    }
+
+    .jo_fpv_legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 20px;
+        margin-top: 6px;
+    }
+
+    .jo_fpv_legendItem {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+    }
+
+    .jo_editTemplates .jo_fpv_left {
+        width: 440px;
+        gap: 0;
+    }
+
+    .jo_editTemplates .jo_tabheadings {
+        flex-shrink: 0;
+    }
+
+    .jo_editTemplates .jo_tabs {
+        flex: 1;
+        min-height: 0;
+        height: auto;
+    }
+
+    /* TabManager sets display: flex for the active tab */
+    .jo_fpv_treeTab {
+        flex-direction: column;
+        gap: 6px;
+        padding-top: 8px;
+        box-sizing: border-box;
+    }
+
+    .jo_editTemplates .jo_treeview_outer {
+        min-height: 0;
+        border-bottom: none;
+    }
+
+    /* the treeview is the only content of its tab, so there is no reason to collapse it as a whole */
+    .jo_editTemplates .jo_treevew_caption_expandcollapse {
+        display: none;
+    }
+
+    /* the icon for published_to stands right of the database icon (default of the second icon: left) */
+    .jo_editTemplates .jo_treeviewNode_secondIcon {
+        order: 1;
+        margin-right: 5px;
+    }
+
+    .jo_editTemplates .jo_treeviewNode_caption {
+        order: 2;
+    }
+
+    /* iPad: button for the context menu, which these read-only treeviews don't have */
+    .jo_editTemplates .jo_treeviewNode_buttons {
+        display: none !important;
+    }
 }

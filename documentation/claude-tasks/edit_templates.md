@@ -1,4 +1,4 @@
-# Vorlagen bearbeiten
+# Freigaben bearbeiten (früher „Vorlagen bearbeiten“)
 
 Wunsch einer Lehrkraft:
 > Maske „Eigene Vorlagen bearbeiten“, in der man alle selbst veröffentlichten Vorlagen sehen und deren Eigenschaften (Name, Kommentar, Art der Veröffentlichung) bearbeiten kann. Der Schuladmin soll zudem alle schulweit veröffentlichten Vorlagen bearbeiten können.
@@ -20,8 +20,8 @@ Vorbild ist „Eigene Bibliotheken verwalten...“ der Online-IDE (`ManageLibrar
 
 | Thema | Entscheidung |
 |---|---|
-| Menüpunkt | „Datenbank → Vorlagen bearbeiten...“, direkt unter „Aktuellen Zustand als Vorlage hochladen...“. Für alle Benutzer, denn auch Schüler/innen können für ihre Klasse veröffentlichen. Nur Full-IDE. |
-| Eigene Vorlagen | Datenbanken, deren Eigentümer der Benutzer ist und die freigegeben sind **oder** schon einmal als Vorlage hochgeladen wurden. So bleibt eine zurückgezogene Vorlage in der Liste und kann wieder freigegeben werden. |
+| Menüpunkt | „Datenbank → Freigaben bearbeiten...“, direkt unter „Aktuellen Zustand als Vorlage hochladen...“. Für alle Benutzer, denn auch Schüler/innen können für ihre Klasse veröffentlichen. Nur Full-IDE. |
+| Eigene Vorlagen | Alle Datenbanken des Benutzers, die „Von Vorlage kopieren“ anbietet: in einem eigenen Workspace verwendet, freigegeben oder schon einmal als Vorlage hochgeladen. Wurde eine noch nie hochgeladen (`has_content` ist `false`), lädt die Maske beim Freigeben zuerst den aktuellen Zustand hoch. |
 | Vorlagen der Schule | Für Schuladmins und Admins: Datenbanken der eigenen Schule mit `published_to` = 2. Klassenvorlagen und Vorlagen für alle Schulen gehören nicht dazu. |
 | Änderbar | Name (1 bis 80 Zeichen), Beschreibung (bis 5000 Zeichen), Art der Veröffentlichung |
 | Erlaubte Freigaben | Schüler/innen 0–1, Lehrkräfte und Schuladmins 0–2, Admins und `DB-Vorlagen` 0–3. Bei fremden Vorlagen höchstens 2. Der bisherige Wert ist bei eigenen Vorlagen immer erlaubt, sonst ließe sich z.B. nur der Name nicht mehr ändern. |
@@ -38,28 +38,35 @@ Ganzseitige Ansicht wie in der Online-IDE. Schließen-Knopf und Zurück-Taste de
 
 ```
 ┌─────────────────────────────────────────────────────────────────────┐
-│ Vorlagen bearbeiten                                     [Schließen] │
+│ Freigaben bearbeiten                                    [Schließen] │
+├─────────────────────────────────────────────────────────────────────┤
+│ Unter "Eigene Freigaben" sehen Sie nur die Datenbanken, die ...     │
+│ A Für alle Schulen   S Für die ganze Schule   C Für Klasse(n)       │
 ├──────────────────────────────┬──────────────────────────────────────┤
-│ [Eigene Templates]           │ Eigenschaften                        │  Toggle-Buttons nur
-│ [Andere, schulweit veröff.]  │ Name            [Bibliothek        ] │  für Schuladmins/Admins
-│ [Filtern...                ] │ Beschreibung    [                  ] │
-│ ┌──────────────────────────┐ │ Veröffentlicht  [Schule          ▾ ] │
-│ │ Bibliothek               │ │ Eigentümer/in   Ponder Stibbons      │
-│ │ Schule                   │ │                          [Speichern] │
-│ ├──────────────────────────┤ ├──────────────────────────────────────┤
-│ │ Stadtwache               │ │ Inhalt aktualisieren                 │  nur bei eigenen
-│ │ Susan Sto Helit · Schule │ │         [Aktuellen Zustand hochladen]│  Vorlagen
-│ └──────────────────────────┘ │                                      │
+│ Eigene Freigaben │ Schulw... │ Eigenschaften                        │  2. Tab nur für
+│ [nur freigegebene]           │ Name            [Bibliothek        ] │  Schuladmins/Admins
+│ ⧉ ▽ Datenbanken              │ Beschreibung    [                  ] │
+│ v Klasse 10                  │ Veröffentlicht  [Schule          ▾ ] │
+│     ▤ S Bücherei (Bibliothek)│ Eigentümer/in   Ponder Stibbons      │
+│     ▤ Zoo                    │                          [Speichern] │
+│ v Ohne Workspace             ├──────────────────────────────────────┤
+│     ▤ C Stadtwache           │ Inhalt aktualisieren                 │  nur bei eigenen
+│                              │         [Aktuellen Zustand hochladen]│  Datenbanken
 └──────────────────────────────┴──────────────────────────────────────┘
 ```
 
-- Die beiden Toggle-Buttons lassen sich unabhängig voneinander ein- und ausschalten, anfangs sind beide an.
-- Links steht unter dem Namen die Art der Freigabe, bei fremden Vorlagen davor der Eigentümer. Der Filter sucht in Name, Beschreibung und Eigentümer, ohne Groß-/Kleinschreibung zu beachten. (Im Vorbild gibt es ihn nicht, die Schulliste kann aber lang werden.)
+- **Tab „Eigene Freigaben“:** Baum der eigenen Workspaces mit Ordnern, in derselben Reihenfolge wie im Hauptfenster, aber nur mit Datenbanken, die dem Benutzer gehören. Ordner ohne solche Datenbanken fehlen. Beschriftung ist der Workspace-Name, dahinter in Klammern der Name der Datenbank, wenn er abweicht. Mehrere Workspaces mit derselben Datenbank ergeben mehrere Einträge.
+- **Ordner „Ohne Workspace“:** freigegebene oder hochgeladene Datenbanken, zu denen der Eigentümer keinen Workspace mehr hat (andere nutzen sie noch, sonst wäre sie gelöscht). Wurde eine davon nie hochgeladen, lässt sie sich nur zurückziehen.
+- **Tab „Schulweite Freigaben anderer“:** ein Ordner je Eigentümer (Benutzername, Tooltip: voller Name), zuletzt „Ohne Eigentümer“.
+- Rechts vom Datenbank-Icon steht die Art der Freigabe (`img_published-all-schools`, `-school`, `-class`).
+- Die Bäume sind schreibgeschützt und anfangs aufgeklappt. Nach dem Speichern bleiben Auswahl und zugeklappte Ordner erhalten. Der Filter sucht auch in der Beschreibung, bei fremden Datenbanken außerdem im Namen und Benutzernamen des Eigentümers. (Im Tab „Eigene Freigaben“ nicht: Der Eigentümer ist dort überall derselbe, sein Name träfe also alles.)
+- Betrachtet eine Lehrkraft gerade die Workspaces einer Schülerin/eines Schülers, enthält `main.workspaceList` deren Workspaces. Der Dialog nimmt dann `teacherExplorer.ownWorkspaces`.
+- Ist ein Ordner oder nichts ausgewählt, steht rechts „Keine Datenbank ausgewählt“.
 - Anders als im Vorbild sind die Felder auch bei fremden Vorlagen bearbeitbar. In der Online-IDE darf der Schuladmin fremde Bibliotheken nur zurückziehen.
 - Die Auswahl der Freigabe enthält nur Werte, die der Server erlaubt (`max_published_to`, Kapitel 4), dazu immer den aktuellen Wert.
 - Setzt ein Schuladmin eine fremde Vorlage auf „Klasse“ oder „Keine Freigabe“, verschwindet sie aus seiner Liste, und nur der Eigentümer kann das rückgängig machen (niemand, wenn er gelöscht ist). Davor kommt eine Rückfrage.
 - „Aktuellen Zustand hochladen“ funktioniert auch, wenn gerade ein anderer Workspace geöffnet ist, und lässt ihn unverändert offen.
-- Leere Liste: Hinweis, dass man unter „Datenbank → Einstellungen...“ eine Datenbank als Vorlage freigeben kann.
+- Leerer Baum: Hinweis statt des Baums.
 
 ## 4. Backend (`Online-IDE-Server`, Paket `sqlide.server.controller`)
 
@@ -72,12 +79,12 @@ Keine Änderung am Datenbankschema.
 | `getEditableTemplates` | `{}` | `{ success, templates: EditableTemplate[] }`: eigene, für Schuladmins zusätzlich die schulweit veröffentlichten. Der Client filtert. |
 | `updateTemplateProperties` | `{ databaseId, name, description, publishedTo }` | `{ success, template: EditableTemplate }` |
 
-`EditableTemplate`: `id` (der Datenbank), `name`, `description`, `published_to`, `owner_id`, `owner_name`, `max_published_to`, bei eigenen Vorlagen auch `workspace_id` und `workspace_name` (Workspace des Eigentümers mit dieser Datenbank)
+`EditableTemplate`: `id` (der Datenbank), `name`, `description`, `published_to`, `owner_id`, `owner_name`, `owner_username`, `max_published_to`, `has_content`, bei eigenen Vorlagen auch `workspace_id` und `workspace_name` (Workspace des Eigentümers mit dieser Datenbank)
 
 Der Inhalt wird mit dem vorhandenen Servlet `uploadTemplate` hochgeladen.
 
 **`SqlTemplateRules`** (neue Klasse) enthält alle Regeln, damit sie nur einmal existieren:
-- `isOwnTemplate(db, user)`: Eigentümer und (`published_to` > 0 oder `published_as_template_id` != null)
+- `isOwnTemplate(db, user)`: Eigentümer und (`published_to` > 0 oder `published_as_template_id` != null oder eigener Workspace mit der Datenbank)
 - `mayEditAsSchoolAdmin(db, user)`: `user.isAdminOrSchoolAdmin()`, `published_to` == 2 und gleiche `schule_id`. Verglichen wird mit `db.getSchule_id()` wie in `getTemplateList`, weil der Eigentümer gelöscht sein kann.
 - `maxPublishedTo(user)`: auch von `SqlSetPublishedToController` benutzt
 - `ownerDisplayName(owner)`: auch von `SqlGetTemplateListController` benutzt. Bei gelöschtem Eigentümer leer.
@@ -108,6 +115,8 @@ Danach die Setter aufrufen. Ändert jemand eine fremde Vorlage, `adminLoggerInfo
 | `src/tools/HtmlBuilder.ts` | Hilfsfunktionen `h()` und `clear()` aus der Online-IDE (`spritemanager/gui/Dom.ts`). Der Name `Dom.ts` geht hier nicht: `src/tools/DOM.ts` existiert schon, und Windows unterscheidet Groß- und Kleinschreibung nicht. `h()` setzt Text über `textContent`, Namen und Beschreibungen können also kein HTML einschleusen. |
 | `src/client/main/gui/FullPageView.ts` | aus der Online-IDE übernommen (Öffnen, Schließen über die Browser-History, `button`, `confirm`) |
 | `src/client/main/gui/templates/EditTemplatesDialog.ts` | die Maske, nach dem Muster von `ManageLibrariesDialog` (`#load`, `#renderList`, `#renderRight`, `#run`) |
+| `src/client/main/gui/templates/TemplateTreeEntries.ts` | baut aus Vorlagen und Workspaces die Einträge der beiden Bäume |
+| `src/client/main/gui/templates/TemplateTreeview.ts` | schreibgeschützter Baum auf Basis von `Treeview` |
 | `src/client/main/gui/templates/TemplateService.ts` | die beiden Requests über `ajaxAsync`, wirft bei Misserfolg einen `Error` mit der Meldung des Servers |
 | `src/client/main/gui/language/TemplateMessages.ts` | Texte in `de` und `en` |
 | `assets/css/fullpageview.css` | nur die benötigten Regeln aus `userlibraries.css` und `updatecreate-repo.css` (dort 930 Zeilen), innerhalb von `.joeCssFence` |
@@ -155,7 +164,8 @@ Beim Ausliefern zuerst das Backend. Ein neuer Client am alten Backend zeigt in d
 | `eskarina.smith` | Liste, 1 ändern | leer, abgelehnt |
 | `mustrum.ridcully` | `ponder.stibbons` löschen, dann 1 ändern und zurückziehen | gespeichert, 1 wird nicht mehr angeboten |
 | `mustrum.ridcully` | neuen Inhalt für 1 hochladen | abgelehnt |
-| `tiffany.aching` | eigene Datenbank ohne Vorlage auf 1 | abgelehnt |
+| `tiffany.aching` | nie hochgeladene eigene Datenbank ohne Upload auf 1 | abgelehnt |
+| `tiffany.aching` | dieselbe Datenbank hochladen, dann auf 1 | gespeichert |
 | beliebig | leerer Name, 81 Zeichen, 5001 Zeichen Beschreibung | abgelehnt, nichts geändert |
 
 **GUI** (Playwright, Full-IDE auf Port 4000 mit Test-Backend):

@@ -418,6 +418,27 @@
    background-image: url('../icons/dark/program-pointer.svg');
 }
 
+.img_published-all-schools {
+   width: 16px;
+   height: 16px;
+   background-repeat: no-repeat;
+   background-image: url('../icons/dark/published-all-schools.svg');
+}
+
+.img_published-class {
+   width: 16px;
+   height: 16px;
+   background-repeat: no-repeat;
+   background-image: url('../icons/dark/published-class.svg');
+}
+
+.img_published-school {
+   width: 16px;
+   height: 16px;
+   background-repeat: no-repeat;
+   background-image: url('../icons/dark/published-school.svg');
+}
+
 .img_restart {
    width: 16px;
    height: 16px;
@@ -688,6 +709,9 @@
    .img_pause { background-image: url('../icons/light/pause.svg'); }
    .img_presentation-mode { background-image: url('../icons/light/presentation-mode.svg'); }
    .img_program-pointer { background-image: url('../icons/light/program-pointer.svg'); }
+   .img_published-all-schools { background-image: url('../icons/light/published-all-schools.svg'); }
+   .img_published-class { background-image: url('../icons/light/published-class.svg'); }
+   .img_published-school { background-image: url('../icons/light/published-school.svg'); }
    .img_restart { background-image: url('../icons/light/restart.svg'); }
    .img_result-arrow { background-image: url('../icons/light/result-arrow.svg'); }
    .img_save { background-image: url('../icons/light/save.svg'); }
