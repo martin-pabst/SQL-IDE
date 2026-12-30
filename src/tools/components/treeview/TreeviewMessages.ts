@@ -80,6 +80,18 @@ export class TreeviewMessages {
         'fr': "Filtrer... (↑↓ choisir, Entrée ouvrir)"
     });
 
+    static clearFilter = () => lm({
+        'de': 'Filter löschen (Esc)',
+        'en': 'Clear filter (Esc)',
+        'fr': 'Effacer le filtre (Échap)'
+    });
+
+    static quickFilterPlaceholder = () => lm({
+        'de': 'Schnellfilter (↑↓, Enter)',
+        'en': 'Quick filter (↑↓, Enter)',
+        'fr': 'Filtre rapide (↑↓, Entrée)'
+    });
+
     static elementsFolders = () => lm({
         'de': 'Elemente/Ordner',
         'en': 'elements/folders',
