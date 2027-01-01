@@ -5,6 +5,8 @@ import { Workspace } from "../../workspace/Workspace.js";
 import { Main } from "../Main.js";
 import { DistributeToStudentsDialog } from "./DistributeToStudentsDialog.js";
 import { Helper } from "./Helper.js";
+import { FileProtectionManager } from "./FileProtection.js";
+import { FileProtectionMessages } from "./language/FileProtectionMessages.js";
 import jQuery from "jquery";
 import { ProjectExplorerMessages } from './language/ProjectExplorerMessages.js';
 import { GUIFile } from '../../compiler/parser/GUIFile.js';
@@ -39,8 +41,10 @@ export class ProjectExplorer {
     addDatabaseButton: IconButtonComponent;
 
 
-    constructor(private main: Main, private $projectexplorerDiv: JQuery<HTMLElement>) {
+    fileProtectionManager: FileProtectionManager;
 
+    constructor(private main: Main, private $projectexplorerDiv: JQuery<HTMLElement>) {
+        this.fileProtectionManager = new FileProtectionManager(main);
     }
 
     initGUI() {
@@ -131,10 +135,16 @@ export class ProjectExplorer {
                 return null;
             }
 
+            this.fileProtectionManager.renderNode(node, file, this.main.getCurrentWorkspace());
             return file;
         }
 
         this.fileTreeview.renameCallback = async (file, newName, node) => {
+
+            if (this.main.getCurrentWorkspace()?.isFileLocked(file)) {
+                this.fileProtectionManager.alertLocked(file);
+                return { correctedName: file.name, success: false };
+            }
 
             if (newName.length > 80) {
                 alert(ProjectExplorerMessages.FilenameHasBeenTruncated(80));
@@ -157,6 +167,11 @@ export class ProjectExplorer {
         }
 
         this.fileTreeview.deleteCallback = async (file, node) => {
+
+            if (this.main.getCurrentWorkspace()?.isFileLocked(file)) {
+                this.fileProtectionManager.alertLocked(file);
+                return false;
+            }
 
             let filesToDelete: GUIFile[] = [file];
             if (file.isFolder) {
@@ -181,7 +196,7 @@ export class ProjectExplorer {
                         this.fileTreeview.setCaption(ProjectExplorerMessages.noFile());
                         this.setFileActive(null);
                     } else {
-                        this.setFileActive(files[0]);
+                        this.setFileActive(this.main.getCurrentWorkspace().getFirstVisibleFile() ?? null);
                     }
                 }
             }
@@ -202,6 +217,8 @@ export class ProjectExplorer {
                         let newFile: GUIFile = new GUIFile(this.main, oldFile.name + " - " + ProjectExplorerMessages.copy(), oldFile.getText());
                         newFile.remote_version = oldFile.remote_version;
                         newFile.parent_folder_id = oldFile.parent_folder_id;
+                        // students get an unprotected copy
+                        if (!this.main.isStudent()) newFile.protection = oldFile.protection;
 
                         let workspace = this.main.getCurrentWorkspace();
                         workspace.addFile(newFile);
@@ -211,6 +228,7 @@ export class ProjectExplorer {
                         if (success) {
                             let newNode = this.fileTreeview.addNode(false, newFile.name, FileTypeManager.filenameToFileType(newFile.name).iconclass,
                                 newFile, treeviewNode.parentKey);
+                            this.fileProtectionManager.renderNode(newNode, newFile, workspace);
                             this.setFileActive(newFile);
                             newNode.renameNode();
                         }
@@ -227,7 +245,14 @@ export class ProjectExplorer {
             );
 
 
-            if (!(this.main.user.is_teacher || this.main.user.is_admin || this.main.user.is_schooladmin)) {
+            if (!this.main.isStudent()) {
+                if (!file.isFolder && this.main.workspacesOwnerId == this.main.user.id) {
+                    cmiList.push({
+                        caption: FileProtectionMessages.transferToCopies(),
+                        callback: () => { this.fileProtectionManager.transferToCopies(file) }
+                    });
+                }
+            } else if (!file.isProtectedFromUser()) {
 
                 if (file.submitted_date == null) {
                     cmiList.push({
@@ -274,9 +299,17 @@ export class ProjectExplorer {
                     case "move":
                         let new_parent_folder_id = destinationNode.ownKey;
                         sourceNodes = this.fileTreeview.reduceNodesToMove(sourceNodes);
+                        let lockedFile = sourceNodes.map(node => node.externalObject).find(file =>
+                            (file.parent_folder_id ?? null) != new_parent_folder_id && this.main.getCurrentWorkspace()?.isFileLocked(file));
+                        if (lockedFile) {
+                            this.fileProtectionManager.alertLocked(lockedFile);
+                            return;
+                        }
                         for (let node of sourceNodes) {
                             let file = node.externalObject;
-                            if (file) file.parent_folder_id = new_parent_folder_id;
+                            // students may change the order of protected files, which is sent separately
+                            if (this.main.getCurrentWorkspace()?.isFileLocked(file)) continue;
+                            file.parent_folder_id = new_parent_folder_id;
                             file.setSaved(false);
                         }
                         if (await this.main.networkManager.sendUpdatesAsync(true)) {
@@ -558,6 +591,12 @@ export class ProjectExplorer {
 
         switch (dragKind) {
             case "move":
+                let lockedNode = filesToMoveOrCopy.find(node => sourceWorkspace.isFileLocked(node.externalObject));
+                if (lockedNode) {
+                    this.fileProtectionManager.alertLocked(lockedNode.externalObject);
+                    return;
+                }
+
                 let fileIds = filesToMoveOrCopy.map(node => node.externalObject.id);
 
                 for (let fileNode of filesToMoveOrCopy) {
@@ -590,6 +629,7 @@ export class ProjectExplorer {
                     newFile.parent_folder_id = newParentId;
                     newFile.isFolder = file.isFolder;
                     newFile.sorting_order = 10000;
+                    if (!this.main.isStudent()) newFile.protection = file.protection;
 
                     let success = this.main.user.is_testuser || await this.main.networkManager.sendCreateFile(newFile, destinationWorkspace, destinationWorkspace.owner_id);
                     if (success) destinationWorkspace.addFile(newFile);
@@ -641,22 +681,18 @@ export class ProjectExplorer {
 
             for (let file of files) {
 
-                this.fileTreeview.addNode(file.isFolder, file.name,
-                    file.isFolder ? undefined : FileTypeManager.filenameToFileType(file.name).iconclass, file);
-
-                this.renderHomeworkButton(file);
+                this.addFileNode(file);
             }
 
             this.fileTreeview.sort();
 
             workspace.createMonacoModels();
 
-            if (workspace.currentlyOpenFile != null) {
-                this.setFileActive(workspace.currentlyOpenFile);
-            } else if (files.length > 0) {
-                this.setFileActive(files[0]);
+            let currentlyOpenFile = workspace.currentlyOpenFile;
+            if (currentlyOpenFile != null && !currentlyOpenFile.isFolder && !currentlyOpenFile.isHiddenFromUser()) {
+                this.setFileActive(currentlyOpenFile);
             } else {
-                this.setFileActive(null);
+                this.setFileActive(workspace.getFirstVisibleFile() ?? null);
             }
 
             if (files.length == 0 && !this.main.guiState.helperHistory.newFileHelperDone) {
@@ -666,6 +702,40 @@ export class ProjectExplorer {
             }
 
         }
+    }
+
+    /** Adds a file of the current workspace to the file treeview, unless it is hidden from the user. */
+    addFileNode(file: GUIFile) {
+        let workspace = this.main.getCurrentWorkspace();
+        if (workspace?.isFileHidden(file)) return;
+
+        let fileNode = this.fileTreeview.addNode(file.isFolder, file.name,
+            file.isFolder ? undefined : FileTypeManager.filenameToFileType(file.name).iconclass, file);
+
+        this.renderHomeworkButton(file);
+        this.fileProtectionManager.renderNode(fileNode, file, workspace);
+    }
+
+    /** The protection of files of the current workspace has been changed by somebody else: for students by the teacher. */
+    onProtectionChanged() {
+        let workspace = this.main.getCurrentWorkspace();
+        if (!workspace) return;
+
+        if (this.main.isStudent()) {
+            // opens another file if the current one is hidden now
+            this.renderFiles(workspace);
+            // files which are hidden now only show error messages
+            this.main.getBottomDiv()?.errorManager?.showErrors(workspace);
+        } else {
+            for (let file of workspace.getFiles()) {
+                let node = this.fileTreeview.findNodeByElement(file);
+                if (node) this.fileProtectionManager.renderNode(node, file, workspace);
+            }
+        }
+    }
+
+    #isReadOnly(file: GUIFile): boolean {
+        return !!this.main.currentWorkspace?.readonly || file.isProtectedFromUser();
     }
 
     renderWorkspaces(workspaceList: Workspace[]) {
@@ -815,6 +885,8 @@ export class ProjectExplorer {
     dontScrollIntoViewOnNextSetActive: boolean = false;
     setFileActive(file: GUIFile) {
 
+        if (file?.isHiddenFromUser()) return;
+
         this.main.bottomDiv.homeworkManager.hideRevision();
         let editor = this.main.getMonacoEditor();
         this.lastOpenFile?.saveViewState(editor);
@@ -829,7 +901,7 @@ export class ProjectExplorer {
             this.main.getMonacoEditor().updateOptions({ readOnly: true });
         } else {
             this.main.getMonacoEditor().setModel(file.getMonacoModel());
-            this.main.getMonacoEditor().updateOptions({ readOnly: this.main.currentWorkspace?.readonly });
+            this.main.getMonacoEditor().updateOptions({ readOnly: this.#isReadOnly(file) });
 
             this.fileTreeview.selectElement(file, false);
             file.restoreViewState(editor);
@@ -845,6 +917,13 @@ export class ProjectExplorer {
     }
 
     setActiveAfterExternalModelSet(f: GUIFile) {   // MP Aug. 24: Ändern zu file: File!
+        if (f.isHiddenFromUser()) {
+            this.setFileActive(this.main.getCurrentWorkspace().getFirstVisibleFile() ?? null);
+            return;
+        }
+        // e.g. after clicking a reference the model has been set without setFileActive
+        this.main.getMonacoEditor().updateOptions({ readOnly: this.#isReadOnly(f) });
+
         if (this.dontScrollIntoViewOnNextSetActive) {
             this.dontScrollIntoViewOnNextSetActive = false;
         } else {
@@ -905,7 +984,7 @@ export class ProjectExplorer {
     showProgramPointerPosition(file: GUIFile, position: TextPosition) {
 
         // console statement execution:
-        if (file == null) {
+        if (file == null || file.isHiddenFromUser()) {
             return;
         }
 

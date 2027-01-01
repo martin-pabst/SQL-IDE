@@ -309,6 +309,11 @@ export class Main implements MainBase {
         return Workspace.restoreFromData(workspaceData, this);
     }
 
+    /** neither teacher nor admin nor school admin: protected files are protected from this user */
+    isStudent(): boolean {
+        return !(this.user?.is_teacher || this.user?.is_admin || this.user?.is_schooladmin);
+    }
+
     isEmbedded(): boolean {
         return false;
     }

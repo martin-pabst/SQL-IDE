@@ -57,6 +57,11 @@ export class ErrorManager {
             let errors = m.getSortedAndFilteredErrors();
             errorCountMap.set(m.file, m.getErrorCount());
 
+            if (m.file?.isHiddenFromUser()) {
+                if (this.showErrorsOfHiddenFile(m)) hasErrors = true;
+                continue;
+            }
+
             for (let error of errors) {
 
                 let linesDecorationsClassName: string;
@@ -163,6 +168,24 @@ export class ErrorManager {
 
         return errorCountMap;
 
+    }
+
+    /**
+     * Files hidden from the user (read-protected): only error messages are shown, neither positions nor links nor
+     * warnings.
+     * @returns true if there are errors
+     */
+    private showErrorsOfHiddenFile(m: Module): boolean {
+        let errors = m.getSortedAndFilteredErrors().filter(error => error.level == "error");
+        if (errors.length == 0 || this.$errorDiv.length == 0) return false;
+
+        this.$errorDiv.append(jQuery('<div class="jo_error-filename"></div>').text(m.file.name));
+        for (let error of errors) {
+            let $div = jQuery('<div class="jo_error-line jo_error-hiddenFile"></div>');
+            $div.append(jQuery('<div class="jo_error-text"></div>').html(messageToHtml(error.text)));
+            this.$errorDiv.append($div);
+        }
+        return true;
     }
 
     registerLightbulbOnClickFunctions() {

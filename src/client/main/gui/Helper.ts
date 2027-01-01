@@ -1,5 +1,6 @@
 import { Main } from "../Main.js";
 import jQuery from "jquery";
+import { FileProtectionMessages } from "./language/FileProtectionMessages.js";
 import { HelperMessages } from "./language/HelperMessages.js";
 
 export type HelperDirection = "top" | "bottom" | "left" | "right";
@@ -102,6 +103,11 @@ export class Helper {
                 case "playButtonHelper":
                     text = HelperMessages.playButton();
                     direction = "top";
+                    break;
+                case "fileProtectionHelper":
+                    text = FileProtectionMessages.helperText();
+                    // the file may be anywhere in the treeview: open the box where there is enough space
+                    direction = $element.offset().top < window.innerHeight / 2 ? "top" : "bottom";
                     break;
                 case "consoleHelper":
                     text = HelperMessages.console();

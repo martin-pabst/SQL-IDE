@@ -1,6 +1,6 @@
 import { Main } from "../main/Main.js";
 import { ajax, ajaxAsync, csrfToken, PerformanceCollector } from "./AjaxHelper.js";
-import { WorkspaceData, FileData, SendUpdatesRequest, SendUpdatesResponse, CreateOrDeleteFileOrWorkspaceRequest, CRUDResponse, UpdateGuiStateRequest, UpdateGuiStateResponse, DuplicateWorkspaceRequest, DuplicateWorkspaceResponse, ClassData, DistributeWorkspaceRequest, DistributeWorkspaceResponse, GetDatabaseRequest, getDatabaseResponse, GetNewStatementsRequest, GetNewStatementsResponse, AddDatabaseStatementsRequest, AddDatabaseStatementsResponse, TemplateListEntry, GetTemplateListRequest, GetTemplateListResponse, GetDatabaseSettingsResponse, GetDatabaseSettingsRequest, setDatabaseSecretRequest as SetDatabaseSecretRequest, SetDatabaseSecretResponse, SetPublishedToRequest, SetPublishedToResponse, GetTemplateRequest, RollbackRequest, RollbackResponse, type UpdateFileOrderRequest, type BaseResponse, type UpdateWorkspaceOrderRequest, type CreateWorkspaceData, type MoveFileRequest, type CheckIfPruefungIsRunningResponse, type GetGradeRequest, type GetGradeResponse, type CreateOrUpdateGradeRequest, type GradeData } from "./Data.js";
+import { WorkspaceData, FileData, SendUpdatesRequest, SendUpdatesResponse, CreateOrDeleteFileOrWorkspaceRequest, CRUDResponse, UpdateGuiStateRequest, UpdateGuiStateResponse, DuplicateWorkspaceRequest, DuplicateWorkspaceResponse, ClassData, DistributeWorkspaceRequest, DistributeWorkspaceResponse, GetDatabaseRequest, getDatabaseResponse, GetNewStatementsRequest, GetNewStatementsResponse, AddDatabaseStatementsRequest, AddDatabaseStatementsResponse, TemplateListEntry, GetTemplateListRequest, GetTemplateListResponse, GetDatabaseSettingsResponse, GetDatabaseSettingsRequest, setDatabaseSecretRequest as SetDatabaseSecretRequest, SetDatabaseSecretResponse, SetPublishedToRequest, SetPublishedToResponse, GetTemplateRequest, RollbackRequest, RollbackResponse, type UpdateFileOrderRequest, type BaseResponse, type UpdateWorkspaceOrderRequest, type CreateWorkspaceData, type MoveFileRequest, type CheckIfPruefungIsRunningResponse, type GetGradeRequest, type GetGradeResponse, type CreateOrUpdateGradeRequest, type GradeData, type FileProtection, type SetFileProtectionRequest, type SetFileProtectionResponse } from "./Data.js";
 import { Workspace } from "../workspace/Workspace.js";
 import { WDatabase } from "../workspace/WDatabase.js";
 import { CacheManager } from "./CacheManager.js";
@@ -10,7 +10,6 @@ import { PushClientManager } from "./pushclient/PushClientManager.js";
 import pako from 'pako'
 import jQuery from "jquery";
 import type { GUIFile } from "../compiler/parser/GUIFile.js";
-import { FileTypeManager } from "../compiler/parser/FileTypeManager.js";
 import { SecureJSON } from "../../tools/SecureJSON.js";
 import { CommunicationMessages } from "./CommunicationMessages.js";
 
@@ -260,6 +259,18 @@ export class NetworkManager {
     }
 
 
+
+    /** @param applyToCopies true: additionally for the copies of the file in workspaces of own students */
+    async sendSetFileProtection(f: GUIFile, protection: FileProtection, applyToCopies: boolean): Promise<SetFileProtectionResponse> {
+        if (this.main.user.is_testuser) return { success: true, changed_copies: 0 };
+
+        let request: SetFileProtectionRequest = {
+            file_id: f.id,
+            protection: protection,
+            apply_to_copies: applyToCopies
+        }
+        return await ajaxAsync("servlet/setFileProtection", request) as SetFileProtectionResponse;
+    }
 
     async sendCreateFile(f: GUIFile, ws: Workspace, owner_id: number): Promise<boolean> {
 
@@ -561,6 +572,9 @@ export class NetworkManager {
 
         }
 
+        // files of the current workspace whose protection has been changed (by the teacher)
+        let filesWithChangedProtection: GUIFile[] = [];
+
         for (let workspace of this.main.workspaceList) {
             let remoteWorkspace: WorkspaceData = idToRemoteWorkspaceDataMap.get(workspace.id);
             if (remoteWorkspace != null) {
@@ -577,7 +591,15 @@ export class NetworkManager {
                         this.main.projectExplorer.fileTreeview.removeElementAndItsFolderContents(file);
                         this.main.getCurrentWorkspace()?.removeFile(file);
                     } else {
-                        if (fileIdsSended.indexOf(fileId) < 0 && file.getText() != remoteFileData.text) {
+                        let protection = remoteFileData.protection ?? null;
+                        if (file.protection != protection && !this.main.projectExplorer.fileProtectionManager.hasPendingRequest(file)) {
+                            file.protection = protection;
+                            if (workspace == this.main.getCurrentWorkspace()) filesWithChangedProtection.push(file);
+                            // the server doesn't accept changes of this file any more
+                            if (file.isProtectedFromUser()) file.setSaved(true);
+                        }
+
+                        if ((fileIdsSended.indexOf(fileId) < 0 || file.isProtectedFromUser()) && file.getText() != remoteFileData.text) {
                             file.setText(remoteFileData.text);
                             file.setSaved(true);
                         }
@@ -593,6 +615,10 @@ export class NetworkManager {
                     }
                 }
             }
+        }
+
+        if (filesWithChangedProtection.length > 0) {
+            this.main.projectExplorer.onProtectionChanged();
         }
 
         if (newWorkspaceNames.length > 0 && alertIfNewWorkspacesFound) {
@@ -625,16 +651,11 @@ export class NetworkManager {
     private createFile(workspace: Workspace, remoteFile: FileData) {
         let f = this.main.projectExplorer.getNewFile(remoteFile); //new Module(f, this.main);
 
-        let ae: any = null; //AccordionElement
-        if (workspace == this.main.getCurrentWorkspace()) {
-
-            let iconClass = FileTypeManager.filenameToFileType(f.name).iconclass;
-            
-            this.main.projectExplorer.fileTreeview.addNode(false, f.name, iconClass, f)
-
-        }
-
         workspace.addFile(f);
+
+        if (workspace == this.main.getCurrentWorkspace()) {
+            this.main.projectExplorer.addFileNode(f);
+        }
 
     }
 

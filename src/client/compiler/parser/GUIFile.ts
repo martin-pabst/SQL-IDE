@@ -1,7 +1,7 @@
 import * as monaco from 'monaco-editor'
 import { CompilerFile } from './CompilerFile';
 import type { Workspace } from '../../workspace/Workspace';
-import type { FileData } from '../../communication/Data';
+import type { FileData, FileProtection } from '../../communication/Data';
 import type { MainBase } from '../../main/MainBase';
 import type { Main } from '../../main/Main';
 import { FileTypeManager } from './FileTypeManager';
@@ -25,6 +25,9 @@ export class GUIFile extends CompilerFile {
     parent_folder_id: number | null;
 
     sorting_order: number;
+
+    /** protection of this file for students; for teachers it has no effect (see isProtectedFromUser) */
+    protection: FileProtection = null;
 
     // TODO: remove this field after migrating embedded exporer to treeview:
     panelElement: any;
@@ -55,7 +58,8 @@ export class GUIFile extends CompilerFile {
             forceUpdate: false,
             isFolder: this.isFolder,
             parent_folder_id: this.parent_folder_id,
-            sorting_order: this.sorting_order
+            sorting_order: this.sorting_order,
+            protection: this.protection
         }
 
         return fd;
@@ -76,10 +80,25 @@ export class GUIFile extends CompilerFile {
         file.isFolder = f.isFolder;
         file.parent_folder_id = f.parent_folder_id;
         file.sorting_order = f.sorting_order;
+        file.protection = f.protection ?? null;
 
         return file;
     }
 
+
+    /** true: the current user must not see this file (read-protected file of a student's workspace) */
+    isHiddenFromUser(): boolean {
+        return this.protection == "r" && this.#protectionConcernsUser();
+    }
+
+    /** true: the current user must not change this file (write- or read-protected file of a student's workspace) */
+    isProtectedFromUser(): boolean {
+        return this.protection != null && this.#protectionConcernsUser();
+    }
+
+    #protectionConcernsUser(): boolean {
+        return !this.main.isEmbedded() && (<Main>this.main).isStudent();
+    }
 
     getMonacoModel(): monaco.editor.ITextModel | undefined {
         let hadMonacoModel: boolean = this.hasMonacoModel();

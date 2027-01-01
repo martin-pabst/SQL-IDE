@@ -26,7 +26,7 @@ export class MyReferenceProvider implements monaco.languages.ReferenceProvider {
         let referencePositions: monaco.languages.Location[] = [];
 
         usagePositions.forEach((upInCurrentModule, module) => {
-            if (upInCurrentModule != null) {
+            if (upInCurrentModule != null && !module.file?.isHiddenFromUser()) {
                 for (let up of upInCurrentModule) {
                     referencePositions.push(
                         {

@@ -12,6 +12,7 @@ export type BaseResponse = {
 export type GuiState = {
     helperHistory: {
         newFileHelperDone: boolean,
+        fileProtectionHelperDone?: boolean
     },
     viewModes: ViewModes,
     language: string
@@ -34,6 +35,9 @@ export type WorkspaceSettings = {
     databaseDiagram?: SerializedDatabaseDiagram
 }
 
+/** protection of a file for students: "w" = write-protected, "r" = read-protected (hidden), null = not protected */
+export type FileProtection = "w" | "r" | null;
+
 export type FileData = {
     name: string,
     id: number,
@@ -49,7 +53,22 @@ export type FileData = {
     forceUpdate: boolean,
     isFolder: boolean,
     parent_folder_id: number,
-    sorting_order: number
+    sorting_order: number,
+    /** changed with request setFileProtection only, sendUpdates ignores it */
+    protection?: FileProtection
+}
+
+export type SetFileProtectionRequest = {
+    file_id: number,
+    protection: FileProtection,
+    /** true: additionally set the protection of the copies in workspaces of own students */
+    apply_to_copies: boolean
+}
+
+export type SetFileProtectionResponse = {
+    success: boolean,
+    message?: string,
+    changed_copies: number
 }
 
 export type WorkspaceData = {

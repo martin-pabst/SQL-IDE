@@ -812,6 +812,13 @@ body .monaco-editor-hover .monaco-tokenized-source {
     background-color: var(--error-line-hover);
 }
 
+/* error of a file which is hidden from the user: no link */
+.jo_error-line.jo_error-hiddenFile,
+.jo_error-line.jo_error-hiddenFile:hover {
+    cursor: default;
+    background-color: transparent;
+}
+
 .jo_error-line.jo_active,
 jo_error-line:active {
     background-color: var(--error-line-active);

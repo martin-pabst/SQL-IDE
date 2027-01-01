@@ -53,6 +53,29 @@ export class Workspace {
         return this.files;
     }
 
+    /**
+     * true if the user must not see the file: read-protected file of a student or folder which contains files, all of
+     * them hidden
+     */
+    isFileHidden(file: GUIFile): boolean {
+        if (!file.isFolder) return file.isHiddenFromUser();
+        let containedFiles = file.getFolderContentsRecursively(this.files).filter(f => !f.isFolder);
+        return containedFiles.length > 0 && containedFiles.every(f => f.isHiddenFromUser());
+    }
+
+    /**
+     * true if the user must not rename, move or delete the file: protected file of a student or folder which contains
+     * such a file
+     */
+    isFileLocked(file: GUIFile): boolean {
+        if (!file.isFolder) return file.isProtectedFromUser();
+        return file.getFolderContentsRecursively(this.files).some(f => f.isProtectedFromUser());
+    }
+
+    getFirstVisibleFile(): GUIFile | undefined {
+        return this.files.find(f => !f.isFolder && !f.isHiddenFromUser());
+    }
+
     getPath(file: GUIFile): string[] {
 
         let path: string[] = [];

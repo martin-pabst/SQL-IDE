@@ -89,6 +89,8 @@ Dialogs which cover the whole page (new database, database settings, change pass
 Icons are CSS classes `img_<name>` in `assets/css/icons.css`. Each one shows `assets/icons/dark/<name>.svg`, or `assets/icons/light/<name>.svg` when `ThemeManager` has set `jo_theme-light` on `<html>`. Use only the plain class name in code (no `-dark` suffix). Every icon needs both SVG files and both CSS rules. To add an icon, put the dark SVG in `dark/` and run `node src/development/IconTool.js derive` to create the light one, then `node src/development/IconTool.js check`. Run `clean` after editing icons in Inkscape.
 
 ## Conventions and gotchas
+
+- **Protected files**: teachers set `GUIFile.protection` (`w`: students can't edit, `r`: hidden from students) with the lock icon (`FileProtectionManager`, as in the Online-IDE). Code which shows text or positions has to check `file.isHiddenFromUser()`, code which changes files `file.isProtectedFromUser()`.
 - Relative TS imports mostly use the `.js` extension (`import { Lexer } from "./lexer/Lexer.js"`). Follow the surrounding file.
 - `tsconfig.json` has `strict: false`.
 - `alter` (German for "age") is a common column name. The lexer treats it as a keyword only in front of `table`. Many other keywords (`start`, `comment`, `key`, `first`, ...) are allowed as identifiers, too. Those which are reserved in SQLite (`isReservedInSQLite` in `SQLQuoting.ts`) are put in backticks by `StatementEdits`, because SQLite turns an unknown `"alter"` into a string constant.
